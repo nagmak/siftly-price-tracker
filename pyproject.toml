@@ -32,6 +32,7 @@ select = ["E", "W", "F", "I", "UP", "B", "SIM", "S"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+pythonpath = ["."]  # tests import tracker without relying on the editable-install .pth (see docs/incidents.md)
 
 [dependency-groups]
 dev = [

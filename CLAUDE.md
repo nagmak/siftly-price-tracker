@@ -41,9 +41,10 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - Keep diffs small; remove anything the task didn't need before committing.
 - Commit as you go, at most 10 files per commit. Split bigger work into commits that each leave the project working; more than 10 needs the owner's explicit approval first.
 - Never commit with `--no-verify`. If the hook fails, fix the cause.
-- The committed env-var template is `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
+- When an env-var template is added, name it `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
+- The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
 - Commit messages and PRs state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
-- High risk tier: any path in [.github/CODEOWNERS](.github/CODEOWNERS) (the single list), plus any change to secrets handling, auth, or data migrations/deletion.
+- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `price_history_mcp/schema.sql`, MCP/dashboard auth code, plus any change to secrets handling, auth, or data migrations/deletion.
 - When a change breaks a convention here or makes this file stale, update it in the same commit.
 
 ## Non-goals (for now)

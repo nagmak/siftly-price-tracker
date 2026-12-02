@@ -17,3 +17,4 @@ repos:
         name: Detect hardcoded secrets (working tree)
         entry: gitleaks dir . --redact --no-banner
         stages: [manual]
+        always_run: true  # run even when nothing is staged
