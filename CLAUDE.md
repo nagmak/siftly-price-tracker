@@ -38,7 +38,8 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
 
 ## Conventions
-- Type hints on all public functions. Prices are `Decimal` with an explicit currency.
+- Type hints on all public functions. Prices are integer cents (`tracker.models.Cents`), never floats, always with an explicit currency.
+- One branch per feature step, named `<step-id>-<what-it-does>` in lowercase kebab-case, e.g. `f02a-pydantic-data-models`, `f02c-initial-schema-and-db-access`. Check the current branch before every commit and push.
 - Every new behaviour gets a test. Tests use fixtures, never live stores or real credentials.
 - Keep diffs small; remove anything the task didn't need before committing.
 - Commit as you go, at most 10 files per commit. Split bigger work into commits that each leave the project working; more than 10 needs the owner's explicit approval first.
