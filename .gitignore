@@ -1,7 +1,6 @@
 # Secrets and personal config (never commit)
 .env
 .env.*
-!.env.example
 CLAUDE.local.md
 .claude/settings.local.json
 config/watchlist.yaml

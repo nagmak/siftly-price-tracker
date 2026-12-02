@@ -18,15 +18,24 @@
       "Bash(git show:*)"
     ],
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
-      "Read(./**/.env)",
-      "Read(./**/.env.*)",
-      "Edit(./.env)",
-      "Edit(./.env.*)",
-      "Bash(cat .env*)",
-      "Bash(git push --force:*)",
-      "Bash(git commit --no-verify:*)"
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Bash(* .env*)",
+      "Bash(*/.env*)",
+      "Bash(*'.env*)",
+      "Bash(*\".env*)",
+      "Bash(*=.env*)",
+      "Bash(git commit *--no-verify*)",
+      "Bash(git commit -n*)",
+      "Bash(git commit * -n*)",
+      "Bash(git push *--force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * -f*)",
+      "Bash(git push * +*)",
+      "Bash(git diff *--output*)",
+      "Bash(git show *--output*)"
     ]
   }
 }

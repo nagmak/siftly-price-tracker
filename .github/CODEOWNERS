@@ -1,0 +1,19 @@
+# Always-High-risk paths (see CLAUDE.md "Risk tiers").
+# Changes here need /security-review, a fresh-context review, a tested
+# revert plan and the owner's line-by-line read. Keep this the single list.
+
+# Secrets handling and agent permissions
+/.pre-commit-config.yaml      @nagmak
+/.claude/settings.json        @nagmak
+/.claude/rules/security.md    @nagmak
+/.gitignore                   @nagmak
+
+# CI/CD and release
+/.github/                     @nagmak
+
+# Database schema and migrations (F02)
+/price_history_mcp/schema.sql @nagmak
+
+# Auth / OAuth for the remote MCP server (F19) and dashboard sign-in (F20)
+/price_history_mcp/auth*      @nagmak
+/web/src/auth/                @nagmak

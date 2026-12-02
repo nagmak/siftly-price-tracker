@@ -4,7 +4,7 @@ Siftly is a public repo that handles API keys, a database URL and email credenti
 
 ## Secrets
 - Secrets live only in environment variables (`.env` locally, GitHub Secrets in CI). Never in code, config, fixtures, tests, docs or commit messages.
-- Never read, print or log `.env` or any secret value. Refer to secrets by variable name only.
+- Never read, print or log `.env` or any secret value, by any tool or command. Refer to secrets by variable name only. The deny rules in `.claude/settings.json` are a backstop, not a guarantee: a command they miss is still off-limits.
 - If a value looks like a real key, stop and ask. Don't commit it, even "temporarily".
 - Never bypass the pre-commit hook (`--no-verify`). If gitleaks flags something, remove the secret. Allowlist it only when it is a confirmed fake (e.g. a fixture), and say why.
 - If a secret is ever committed, treat it as leaked: rotate it first, then clean history.
@@ -23,4 +23,4 @@ Siftly is a public repo that handles API keys, a database URL and email credenti
 - Fixtures must not contain personal details (names, emails, addresses, order info).
 
 ## High-risk paths
-Changes to these are **High** risk tier: secrets handling, auth/OAuth (MCP, dashboard), data migrations or deletion (`price_history_mcp/schema.sql`), `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`. Run `/security-review` and flag for a line-by-line human read.
+Any path in `.github/CODEOWNERS` is **High** risk tier, as is any change to secrets handling, auth/OAuth or data migrations/deletion. Keep CODEOWNERS the single list. Run `/security-review` and flag for a line-by-line human read.

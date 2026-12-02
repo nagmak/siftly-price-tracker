@@ -8,4 +8,12 @@ repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.0  # bump with: uv run pre-commit autoupdate
     hooks:
+      # Commit time: scans only what is staged.
       - id: gitleaks
+      # Verify time: scans the whole working tree (tracked + untracked, skips gitignored).
+      # Run with: uv run pre-commit run gitleaks-dir --hook-stage manual
+      - id: gitleaks
+        alias: gitleaks-dir
+        name: Detect hardcoded secrets (working tree)
+        entry: gitleaks dir . --redact --no-banner
+        stages: [manual]
