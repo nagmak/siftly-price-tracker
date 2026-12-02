@@ -23,4 +23,4 @@ Siftly is a public repo that handles API keys, a database URL and email credenti
 - Fixtures must not contain personal details (names, emails, addresses, order info).
 
 ## High-risk paths
-Changes to these are **High** risk tier: secrets handling, auth/OAuth (MCP, dashboard), data migrations or deletion (`mcp/price_history/schema.sql`), `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`. Run `/security-review` and flag for a line-by-line human read.
+Changes to these are **High** risk tier: secrets handling, auth/OAuth (MCP, dashboard), data migrations or deletion (`price_history_mcp/schema.sql`), `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`. Run `/security-review` and flag for a line-by-line human read.

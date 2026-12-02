@@ -39,7 +39,7 @@ siftly-price-tracker/
 │   ├── agents/                  # code-reviewer, test-writer, eval-auditor
 │   ├── skills/                  # add-store-adapter, write-eval-case
 │   └── hooks/                   # tests + secret scan before commit
-├── mcp/price_history/
+├── price_history_mcp/
 │   ├── server.py                # MCP tools; HTTP transport + OAuth later
 │   ├── db.py
 │   └── schema.sql               # Postgres schema
@@ -238,6 +238,7 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 | Frontend | React + TypeScript dashboard |
 | Repo | Public, named siftly-price-tracker; the product and website are called Siftly (repo tagline: "Multi-agent price tracker that watches your wishlist, filters out fake sales and verifies every alert (LangGraph agent harness, MCP, guardrails and evals)"; website tagline to be decided). Credentials in GitHub Secrets; only `watchlist.example.yaml` committed; no database files or logs |
 | Alerts | Email |
+| MCP server folder | `price_history_mcp/`, not `mcp/`: a local `mcp` package would shadow the official `mcp` SDK that the server imports |
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |
 

@@ -55,7 +55,7 @@ F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on
 
 **Scope**
 
-- Python 3.12 project managed by `uv`, with the `tracker/`, `mcp/`, `evals/`, `tests/` and `config/` folders from the overview.
+- Python 3.12 project managed by `uv`, with the `tracker/`, `price_history_mcp/`, `evals/`, `tests/` and `config/` folders from the overview.
 - Ruff for lint and format, pytest for tests, pre-commit running Ruff and gitleaks.
 - `.gitignore` covering `.env`, `CLAUDE.local.md`, `.claude/settings.local.json`, `config/watchlist.yaml`, `data/` and `.venv/`.
 - `CLAUDE.md` (under 200 lines), `.claude/settings.json` with safe commands pre-approved and `.env` reads denied, and the `security.md` and `adapters.md` rules in `.claude/rules/`.
@@ -98,10 +98,10 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 
 **Scope**
 
-- `mcp/price_history/schema.sql` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
+- `price_history_mcp/schema.sql` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
 - Prices as integer cents, timestamps in UTC, `observations` append-only (no update or delete in code).
 - Pydantic models in `tracker/models.py`: `Item`, `Observation`, `Alert`, `Run`.
-- `mcp/price_history/db.py` with plain functions for inserts and reads; connection string from `DATABASE_URL` in `.env`.
+- `price_history_mcp/db.py` with plain functions for inserts and reads; connection string from `DATABASE_URL` in `.env`.
 - A local Postgres for tests (Docker or a separate Supabase test project) so tests never touch real data.
 
 **Out of scope:** the MCP server itself (F10), dashboard auth (F20), migrations tooling beyond a single SQL file.
@@ -130,7 +130,7 @@ def finish_run(run_id: int, status: str, error: str | None = None) -> None
 ```
 Read docs/SPEC.md (Data model) and docs/FEATURES.md (F02). Build F02 only:
 schema.sql for items, observations, alerts, runs, approvals; Pydantic models in
-tracker/models.py; data-access functions in mcp/price_history/db.py using
+tracker/models.py; data-access functions in price_history_mcp/db.py using
 DATABASE_URL. Tests run against a local test database. Ask me before choosing
 between Docker Postgres and a Supabase test project.
 ```
@@ -413,7 +413,7 @@ Gymshark has to run locally.
 **Scope**
 
 - Before coding: read the MCP spec's overview of hosts, clients and servers, tools and transports (about an hour).
-- `mcp/price_history/server.py` built with the official Python MCP SDK, stdio transport for now.
+- `price_history_mcp/server.py` built with the official Python MCP SDK, stdio transport for now.
 - Read tools: `list_watchlist`, `get_price_history(item_id, days)`, `get_lowest_price(item_id, days)`.
 - Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`, `send_alert`. `send_alert` refuses any alert that isn't verified or approved.
 - Every tool has a clear description and typed inputs, and returns structured results with errors as messages, not stack traces.
@@ -433,7 +433,7 @@ Gymshark has to run locally.
 
 ```
 Read docs/FEATURES.md (F10). Build F10 only: an MCP server in
-mcp/price_history/server.py using the official Python MCP SDK over stdio, wrapping
+price_history_mcp/server.py using the official Python MCP SDK over stdio, wrapping
 the F02 data-access functions as the listed tools. send_alert must refuse
 unverified alerts. Add it to .mcp.json and write client-level tests.
 ```

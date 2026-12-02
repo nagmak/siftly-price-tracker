@@ -28,7 +28,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run p
 
 ## Layout
 - `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
-- `mcp/`: the `price-history` MCP server (F10). Not a Python package at the top level, so it can't shadow the `mcp` SDK.
+- `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
 - `tests/`: pytest. Never hits the network.
 - `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
