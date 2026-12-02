@@ -1,6 +1,6 @@
 # Siftly — Structure and Requirements
 
-> Build spec for Claude Code. Source of truth is the shared doc; this file is an export as of Dec 1, 2026.
+> Build spec for Claude Code. This file is the source of truth: when a decision changes, update it here in the same commit.
 
 ## Overview
 

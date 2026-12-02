@@ -20,7 +20,7 @@ module-root = ""
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-extend-exclude = ["docs"]  # exported from the shared spec doc; edit at the source
+extend-exclude = ["docs"]  # spec code blocks are interface sketches, not runnable code
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes, I isort, UP pyupgrade, B bugbear, SIM simplify, S bandit (security)

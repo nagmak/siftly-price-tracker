@@ -2,7 +2,7 @@
 
 Personal price tracker for Gymshark and Alphalete that alerts only on real sales. Code does anything deterministic (fetch, parse, store); agents only make the judgment calls code can't.
 
-- Big picture: [docs/SPEC.md](docs/SPEC.md). Per-feature specs: [docs/FEATURES.md](docs/FEATURES.md).
+- Big picture: [docs/SPEC.md](docs/SPEC.md). Per-feature specs: [docs/FEATURES.md](docs/FEATURES.md). These are the source of truth: when a change alters a decision, path or interface they describe, update them in the same commit.
 - Build one feature at a time, in ID order. Stop when the feature's acceptance boxes are ticked; don't start the next one.
 - Rules loaded alongside this file: [.claude/rules/security.md](.claude/rules/security.md) (always), [.claude/rules/adapters.md](.claude/rules/adapters.md) (adapter code and fixtures).
 

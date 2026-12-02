@@ -1,6 +1,6 @@
 # Siftly — Feature Specs
 
-> Exported Dec 1, 2026. Build Siftly one feature at a time: each section below is a self-contained spec you can hand to Claude Code. The big picture stays in `docs/SPEC.md` (Siftly — Structure and Requirements).
+> Source of truth for feature specs; update it here when a spec changes. Build Siftly one feature at a time: each section below is a self-contained spec you can hand to Claude Code. The big picture stays in `docs/SPEC.md` (Siftly — Structure and Requirements).
 
 ## How to use
 
