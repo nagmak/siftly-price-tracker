@@ -1,0 +1,53 @@
+# Siftly price tracker
+
+Personal price tracker for Gymshark and Alphalete that alerts only on real sales. Code does anything deterministic (fetch, parse, store); agents only make the judgment calls code can't.
+
+- Big picture: [docs/SPEC.md](docs/SPEC.md). Per-feature specs: [docs/FEATURES.md](docs/FEATURES.md). These are the source of truth: when a change alters a decision, path or interface they describe, update them in the same commit.
+- Build one feature at a time, in ID order. Stop when the feature's acceptance boxes are ticked; don't start the next one.
+- Rules loaded alongside this file: [.claude/rules/security.md](.claude/rules/security.md) (always), [.claude/rules/adapters.md](.claude/rules/adapters.md) (adapter code and fixtures).
+
+## Stack
+- Python 3.12, managed by `uv` (never `pip install`; add deps with `uv add` / `uv add --dev`).
+- Ruff (lint + format), pytest, pre-commit (Ruff + gitleaks).
+- Later features add: Supabase Postgres, LangGraph, MCP, Langfuse, React + TypeScript (`web/`).
+
+## Commands
+```bash
+uv sync                                          # install everything
+uv run siftly --version                          # CLI entry point
+uv run pytest                                    # tests
+uv run ruff check . && uv run ruff format --check .   # lint + format check
+uv run pre-commit run --all-files                # commit-hook checks (its gitleaks step scans staged files only)
+uv run pre-commit run gitleaks-dir --hook-stage manual   # secret scan of the whole working tree
+uv run pre-commit install                        # once per clone
+```
+
+**Verify command** (run before saying a change is done, and show the output):
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pre-commit run --all-files && uv run pre-commit run gitleaks-dir --hook-stage manual
+```
+Don't pipe it through `tail`/`head`: that hides a failing exit code.
+
+**First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
+
+## Layout
+- `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
+- `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
+- `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
+- `tests/`: pytest. Never hits the network.
+- `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
+
+## Conventions
+- Type hints on all public functions. Prices are `Decimal` with an explicit currency.
+- Every new behaviour gets a test. Tests use fixtures, never live stores or real credentials.
+- Keep diffs small; remove anything the task didn't need before committing.
+- Commit as you go, at most 10 files per commit. Split bigger work into commits that each leave the project working; more than 10 needs the owner's explicit approval first.
+- Never commit with `--no-verify`. If the hook fails, fix the cause.
+- When an env-var template is added, name it `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
+- The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
+- Commit messages and PRs state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
+- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `price_history_mcp/schema.sql`, MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
+- When a change breaks a convention here or makes this file stale, update it in the same commit.
+
+## Non-goals (for now)
+Scraping Lululemon or Sephora directly, auto-buying, multiple users, a mobile app, RAG.

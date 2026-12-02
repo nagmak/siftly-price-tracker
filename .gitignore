@@ -1,0 +1,33 @@
+# Secrets and personal config (never commit)
+.env
+.env.*
+CLAUDE.local.md
+.claude/settings.local.json
+config/watchlist.yaml
+
+# Local data, databases and logs
+data/
+*.db
+*.sqlite
+*.log
+
+# Python
+.venv
+.venv.nosync/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Local-only notes, never committed
+docs/private/
