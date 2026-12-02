@@ -2,7 +2,4 @@
 .branches
 .temp
 
-# dotenvx
-.env.keys
-.env.local
-.env.*.local
+# Env files are ignored by the root .gitignore.
