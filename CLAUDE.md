@@ -22,6 +22,9 @@ supabase migration new <name>                    # new schema change in supabase
 supabase migration up                            # apply pending migrations to Supabase local
 supabase db reset                                # rebuild Supabase local from migrations (wipes LOCAL data only)
 supabase db lint                                 # check the schema for errors
+supabase db push --remote --dry-run              # preview migrations for the REAL project (no --remote = local)
+supabase db push --remote                        # apply them to the real project: owner runs this, after the dry run
+supabase migration list --remote                 # local vs real project, should match
 uv run pytest                                    # tests (database tests skip if Supabase local is down)
 uv run ruff check . && uv run ruff format --check .   # lint + format check
 uv run pre-commit run --all-files                # commit-hook checks (its gitleaks step scans staged files only)
