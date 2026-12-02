@@ -13,6 +13,6 @@ paths:
 - Prices are integer cents (`tracker.models.Cents`), never `float`: parse price strings like `"44.00"` with `Decimal`, then convert to cents. Store the currency with every price.
 - Politeness: one request per watched product per run, at least 5 s between requests to the same domain, respect robots.txt, 3 retries with backoff.
 - Gymshark: read `__NEXT_DATA__` on ca.gymshark.com (`price`, `compareAtPrice`), fall back to ld+json. Its `.json` feed returns 403, so don't use it.
-- Alphalete: Shopify product `.json` endpoint.
+- Alphalete (alphaleteathletics.ca): Shopify product `.json` endpoint.
 - Adapter tests use saved responses in `evals/fixtures/<store>/`. When adding one, strip cookies, tokens and anything personal.
 - A missing or renamed field should raise a clear parse error, not return a wrong price silently.

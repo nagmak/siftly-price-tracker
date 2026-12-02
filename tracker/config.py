@@ -1,0 +1,163 @@
+"""Load and validate config/stores.yaml and config/watchlist.yaml.
+
+Both loaders collect every problem and raise one ConfigError whose lines each
+name the file, the entry and what's wrong. YAML is parsed with safe_load, so a
+config file can't run code.
+"""
+
+import re
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlsplit
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+
+from tracker.models import Currency, HttpsUrl, Item
+
+CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
+STORES_PATH = CONFIG_DIR / "stores.yaml"
+WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
+MIN_DELAY_SECONDS = 5  # politeness floor from docs/SPEC.md
+
+_PRODUCT_PATH = re.compile(r"^/products/(?P<handle>[a-z0-9][a-z0-9-]*)/?$")
+
+
+class ConfigError(ValueError):
+    """A config file is missing or invalid. The message lists every problem."""
+
+
+class Store(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str
+    adapter: Literal["gymshark", "shopify"]
+    domain: str = Field(pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
+    currency: Currency
+    delay_seconds: float = Field(ge=MIN_DELAY_SECONDS)
+
+
+class _WatchEntry(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    store: str = Field(min_length=1)
+    url: HttpsUrl
+    size: str | None = Field(default=None, min_length=1)
+    colour: str | None = Field(default=None, min_length=1)
+    target_price: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+
+    @field_validator("target_price", mode="before")
+    @classmethod
+    def _exact_decimal(cls, value: Any) -> Any:
+        # YAML reads 20.00 as a float; go through str so 19.99 stays 19.99.
+        if isinstance(value, bool):
+            raise ValueError("must be a price like 20.00")
+        return Decimal(str(value)) if isinstance(value, float | int) else value
+
+
+def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
+    data = _read_yaml(path)
+    if not isinstance(data, dict) or not data:
+        raise ConfigError(f"{path}: expected a mapping of store name -> settings")
+    stores: dict[str, Store] = {}
+    problems: list[str] = []
+    for name, settings in data.items():
+        where = f"{path}: store {name!r}"
+        if not isinstance(settings, dict):
+            problems.append(f"{where}: expected adapter, domain, currency, delay_seconds")
+            continue
+        try:
+            stores[str(name)] = Store.model_validate({"name": str(name), **settings})
+        except ValidationError as exc:
+            problems.extend(_describe(where, exc))
+    _raise_if(problems)
+    return stores
+
+
+def load_watchlist(
+    path: Path = WATCHLIST_PATH, stores: dict[str, Store] | None = None
+) -> list[Item]:
+    """Validate the watchlist against the stores and return one Item per entry."""
+    stores = load_stores() if stores is None else stores
+    data = _read_yaml(path, hint="copy config/watchlist.example.yaml to start")
+    if not isinstance(data, list):
+        raise ConfigError(f"{path}: expected a list of items")
+
+    items: list[Item] = []
+    seen: dict[tuple[str, str, str | None, str | None], int] = {}
+    problems: list[str] = []
+    for number, raw in enumerate(data, start=1):
+        label = raw.get("url", "no url") if isinstance(raw, dict) else "not a mapping"
+        where = f"{path}: item {number} ({label})"
+        if not isinstance(raw, dict):
+            problems.append(f"{where}: expected store, url and optional size/colour/target")
+            continue
+        try:
+            entry = _WatchEntry.model_validate(raw)
+        except ValidationError as exc:
+            problems.extend(_describe(where, exc))
+            continue
+
+        store = stores.get(entry.store)
+        if store is None:
+            problems.append(f"{where}: unknown store {entry.store!r} (see {STORES_PATH.name})")
+            continue
+        parts = urlsplit(entry.url)
+        if parts.hostname != store.domain:
+            problems.append(
+                f"{where}: url host {parts.hostname!r} is not {entry.store}'s domain "
+                f"{store.domain!r}"
+            )
+            continue
+        match = _PRODUCT_PATH.match(parts.path)
+        if not match or parts.query or parts.fragment:
+            problems.append(f"{where}: url must be a product page like /products/<handle>")
+            continue
+
+        key = (entry.store, match["handle"], entry.size, entry.colour)
+        if key in seen:
+            problems.append(f"{where}: same product and variant as item {seen[key]}")
+            continue
+        seen[key] = number
+        items.append(
+            Item(
+                store=entry.store,
+                handle=match["handle"],
+                url=entry.url,
+                size=entry.size,
+                colour=entry.colour,
+                target_price_cents=(
+                    None if entry.target_price is None else int(entry.target_price * 100)
+                ),
+            )
+        )
+    _raise_if(problems)
+    return items
+
+
+def _read_yaml(path: Path, hint: str = "") -> Any:
+    try:
+        text = path.read_text()
+    except FileNotFoundError:
+        raise ConfigError(f"{path}: not found" + (f" ({hint})" if hint else "")) from None
+    try:
+        return yaml.safe_load(text)
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: not valid YAML: {exc}") from None
+
+
+def _describe(where: str, exc: ValidationError) -> list[str]:
+    problems = []
+    for err in exc.errors():
+        field = ".".join(str(p) for p in err["loc"]) or "entry"
+        message = err["msg"]
+        if err["type"] == "string_pattern_mismatch" and field == "url":
+            message = "must be an https:// URL"
+        problems.append(f"{where}: {field}: {message}")
+    return problems
+
+
+def _raise_if(problems: list[str]) -> None:
+    if problems:
+        raise ConfigError("\n".join(problems))

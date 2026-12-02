@@ -1,0 +1,16 @@
+# Example watchlist. Copy to config/watchlist.yaml (gitignored) and list the
+# products you want to watch.
+#
+#   store:        a key from config/stores.yaml
+#   url:          https product page on that store's domain (/products/<handle>)
+#   size, colour: optional; the variant to watch
+#   target_price: optional; alert when the price is at or below it (e.g. 20.00)
+
+- store: gymshark
+  url: https://ca.gymshark.com/products/gymshark-light-hold-shorts-gs-black
+  size: S
+  target_price: 20.00
+
+- store: alphalete
+  url: https://alphaleteathletics.ca/products/example-product  # replace with a real product
+  size: M
