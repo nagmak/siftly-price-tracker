@@ -236,6 +236,7 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 | --- | --- |
 | Scheduled runs | GitHub Actions for Alphalete and Gymshark; your own machine for the Lululemon and Sephora stretch |
 | Database | Supabase (Postgres), whose built-in auth also protects the dashboard and approval queue, so cloud runs, local runs and the dashboard share one store |
+| Test database | Supabase local (Supabase CLI in Docker), chosen over plain Docker Postgres and a hosted test project because it matches production including auth, so it serves every feature through F19 OAuth and F20 row-level security. Tests use a fresh `siftly_test` database per session and refuse non-local hosts |
 | Runtime harness | LangGraph in Python: the most cited harness framework, with built-in checkpointed state |
 | Observability | Langfuse |
 | Frontend | React + TypeScript dashboard |

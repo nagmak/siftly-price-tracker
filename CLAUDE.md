@@ -9,22 +9,25 @@ Personal price tracker for Gymshark and Alphalete that alerts only on real sales
 ## Stack
 - Python 3.12, managed by `uv` (never `pip install`; add deps with `uv add` / `uv add --dev`).
 - Ruff (lint + format), pytest, pre-commit (Ruff + gitleaks).
-- Later features add: Supabase Postgres, LangGraph, MCP, Langfuse, React + TypeScript (`web/`).
+- Postgres via psycopg 3. Tests use the Supabase local stack (Docker + Supabase CLI, config in `supabase/`); the real data lives in a hosted Supabase project.
+- Later features add: LangGraph, MCP, Langfuse, React + TypeScript (`web/`).
 
 ## Commands
 ```bash
 uv sync                                          # install everything
 uv run siftly --version                          # CLI entry point
-uv run pytest                                    # tests
+supabase start                                   # local Supabase for tests (Docker Desktop must be running)
+supabase stop                                    # stop it when done (data is kept)
+uv run pytest                                    # tests (database tests skip if Supabase local is down)
 uv run ruff check . && uv run ruff format --check .   # lint + format check
 uv run pre-commit run --all-files                # commit-hook checks (its gitleaks step scans staged files only)
 uv run pre-commit run gitleaks-dir --hook-stage manual   # secret scan of the whole working tree
 uv run pre-commit install                        # once per clone
 ```
 
-**Verify command** (run before saying a change is done, and show the output):
+**Verify command** (run before saying a change is done, and show the output). Needs `supabase start` first; `SIFTLY_REQUIRE_DB=1` turns skipped database tests into failures:
 ```bash
-uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pre-commit run --all-files && uv run pre-commit run gitleaks-dir --hook-stage manual
+uv run ruff check . && uv run ruff format --check . && SIFTLY_REQUIRE_DB=1 uv run pytest && uv run pre-commit run --all-files && uv run pre-commit run gitleaks-dir --hook-stage manual
 ```
 Don't pipe it through `tail`/`head`: that hides a failing exit code.
 
@@ -34,7 +37,8 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
 - `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
-- `tests/`: pytest. Never hits the network.
+- `tests/`: pytest. Never hits the network. Database tests use the `db` fixture in `tests/conftest.py`: a fresh `siftly_test` database per session, each test rolled back.
+- `supabase/`: Supabase local config (`config.jsonc`). Realtime, storage, edge functions, analytics and seeding are switched off; Siftly doesn't use them.
 - `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
 
 ## Conventions
