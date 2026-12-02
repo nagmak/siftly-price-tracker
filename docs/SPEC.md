@@ -41,8 +41,7 @@ siftly-price-tracker/
 │   └── hooks/                   # tests + secret scan before commit
 ├── price_history_mcp/
 │   ├── server.py                # MCP tools; HTTP transport + OAuth later
-│   ├── db.py
-│   └── migrations/              # numbered SQL files: the schema, add-only
+│   └── db.py                    # data-access functions
 ├── tracker/                     # RUN TIME
 │   ├── harness/
 │   │   ├── graph.py             # LangGraph: plan → fetch → analyze → verify → approve → alert
@@ -59,6 +58,7 @@ siftly-price-tracker/
 │   ├── rules.py                 # deterministic drop + fake-sale checks
 │   └── notify.py                # email alerts
 ├── web/                         # React + TypeScript dashboard
+├── supabase/                    # Supabase local config + migrations/ (the schema, add-only)
 ├── config/
 │   ├── stores.yaml              # store → adapter, base URL, currency
 │   └── watchlist.example.yaml   # sample; real list kept out of git
@@ -133,7 +133,6 @@ Postgres on Supabase: LangGraph checkpoints run state there, and the dashboard r
 | `run_checkpoints` | run_id, step, state | LangGraph state after each step, so runs resume (F11) |
 | `store_health` | store, consecutive_failures, unhealthy_since | Marks a store unhealthy after 3 failed runs (F06) |
 | `eval_runs` | id, ran_at, git_sha, metric, value, target, passed, ci_url | Eval results, so the dashboard can show them (F17, F22) |
-| `schema_migrations` | version, applied_at | Which numbered migrations have been applied (F02) |
 
 ## Agent harness
 
@@ -242,7 +241,7 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 | Frontend | React + TypeScript dashboard |
 | Repo | Public, named siftly-price-tracker; the product and website are called Siftly (repo tagline: "Multi-agent price tracker that watches your wishlist, filters out fake sales and verifies every alert (LangGraph agent harness, MCP, guardrails and evals)"; website tagline to be decided). Credentials in GitHub Secrets; only `watchlist.example.yaml` committed; no database files or logs |
 | Alerts | Email |
-| Schema changes | Numbered, add-only SQL migrations in `price_history_mcp/migrations/`, recorded in `schema_migrations`; never drop or rewrite price history |
+| Schema changes | Supabase CLI migrations in `supabase/migrations/` (chosen over a hand-written runner: standard, tested, less code), add-only; never drop or rewrite price history. RLS on for every table |
 | MCP server folder | `price_history_mcp/`, not `mcp/`: a local `mcp` package would shadow the official `mcp` SDK that the server imports |
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |

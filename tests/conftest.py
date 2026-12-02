@@ -8,6 +8,7 @@ back, so tests start clean and can't affect each other.
 
 import os
 from collections.abc import Iterator
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 import psycopg
@@ -17,6 +18,7 @@ from psycopg import sql
 # Supabase local's fixed development credentials (`supabase status`); not a secret.
 LOCAL_SUPABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 TEST_DB_NAME = "siftly_test"
+MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "supabase" / "migrations"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -55,11 +57,21 @@ def test_database_url() -> str:
         name = sql.Identifier(TEST_DB_NAME)
         admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
         admin.execute(sql.SQL("CREATE DATABASE {}").format(name))
-    return with_database(admin_url, TEST_DB_NAME)
+    url = with_database(admin_url, TEST_DB_NAME)
+    apply_migrations(url)
+    return url
+
+
+def apply_migrations(url: str) -> None:
+    """Apply supabase/migrations/*.sql in filename (timestamp) order, as Supabase does."""
+    with psycopg.connect(url) as conn:
+        for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            conn.execute(path.read_text())  # trusted repo file, no parameters
+        conn.commit()
 
 
 @pytest.fixture
-def db(test_database_url: str) -> Iterator[psycopg.Connection]:
+def db_conn(test_database_url: str) -> Iterator[psycopg.Connection]:
     """A connection whose changes are rolled back when the test ends."""
     with psycopg.connect(test_database_url) as conn:
         try:
