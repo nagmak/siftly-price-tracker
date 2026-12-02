@@ -28,7 +28,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run p
 ```
 Don't pipe it through `tail`/`head`: that hides a failing exit code.
 
-**First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`.
+**First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
 
 ## Layout
 - `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).

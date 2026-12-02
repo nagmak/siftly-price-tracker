@@ -9,4 +9,13 @@ Each bug or revert that reached a commit: what happened, the fix, and which laye
 - **Commit that caused it:** none; environment only. Commit 21cf33d (docs only) was made while tests were failing, because the verify output was piped through `tail`, which hid pytest's exit code.
 - **Fix:** the venv now lives in `.venv.nosync/` (iCloud skips `*.nosync` names), with `.venv` as a symlink to it; the setup step is in CLAUDE.md. Tests also set `pythonpath = ["."]` in `pyproject.toml`, so they don't depend on the `.pth` at all.
 - **Layer that should have caught it:** the verify command. CLAUDE.md now says never to pipe it through `tail`/`head`.
-- **Open:** `.git` is still synced and hidden by iCloud. That doesn't break git, but iCloud syncing a live `.git` can corrupt it. The durable fix is to move the repo out of `~/Documents` (e.g. to `~/code/`).
+- **Decision (2026-12-01): the repo stays in `~/Documents`.** Moving it out of iCloud (e.g. to `~/code/`) would fix this for good and was considered. The owner chose to keep the location, accepting the risks below.
+
+### Known side effects of keeping the repo in iCloud
+
+Why things look odd here, so nobody chases it again:
+
+- **Dot-files show as hidden.** `ls -lO` shows the `hidden` flag on `.git`, `.gitignore`, `.claude/`, `.gitkeep`, caches and so on. That is iCloud, not git or uv, and it is harmless for everything except Python `.pth` files.
+- **Any new virtualenv will break the same way** unless it sits in a `*.nosync` folder. Recreate it with the setup step in CLAUDE.md, never a plain `uv venv` / `.venv`.
+- **`.git` is synced by iCloud.** iCloud syncing a live `.git` can corrupt it, especially across two Macs or with "Optimize Mac Storage" offloading files. Mitigation: push to GitHub often, so GitHub is the backup. If git reports a corrupt object or a missing ref, don't repair it in place: re-clone from GitHub, then copy over uncommitted work.
+- **Odd duplicates** like `file 2.py` or `index 2` inside `.git` are iCloud sync conflicts. Treat them as a corruption warning (see above).
