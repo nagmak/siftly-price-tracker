@@ -28,6 +28,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run p
 ```
 Don't pipe it through `tail`/`head`: that hides a failing exit code.
 
+**First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`.
+
 ## Layout
 - `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
 - `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
@@ -44,7 +46,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - When an env-var template is added, name it `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
 - The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
 - Commit messages and PRs state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
-- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `price_history_mcp/schema.sql`, MCP/dashboard auth code, plus any change to secrets handling, auth, or data migrations/deletion.
+- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `price_history_mcp/schema.sql`, MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
 - When a change breaks a convention here or makes this file stale, update it in the same commit.
 
 ## Non-goals (for now)

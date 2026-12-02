@@ -12,7 +12,8 @@ data/
 *.log
 
 # Python
-.venv/
+.venv
+.venv.nosync/
 __pycache__/
 *.py[cod]
 build/
