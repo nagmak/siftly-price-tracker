@@ -37,3 +37,10 @@ def test_refuses_non_local_database(monkeypatch: pytest.MonkeyPatch, url: str) -
     monkeypatch.setenv("TEST_DATABASE_URL", url)
     with pytest.raises(RuntimeError, match="local database"):
         admin_database_url()
+
+
+@pytest.mark.parametrize("var", ["PGHOSTADDR", "PGSERVICE"])
+def test_refuses_libpq_env_redirects(monkeypatch: pytest.MonkeyPatch, var: str) -> None:
+    monkeypatch.setenv(var, "10.0.0.5")
+    with pytest.raises(RuntimeError, match=var):
+        admin_database_url()

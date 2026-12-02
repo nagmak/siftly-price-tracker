@@ -103,4 +103,8 @@ revoke execute on function public.observations_append_only() from public, anon, 
 -- Same for tables, sequences and functions that later migrations create.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
-alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+-- PUBLIC gets EXECUTE on new functions through a database-wide default, which a
+-- schema-scoped rule can't remove; this database-wide revoke does. A migration
+-- that adds a function the API should call must grant EXECUTE explicitly.
+alter default privileges revoke execute on functions from public;

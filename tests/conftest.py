@@ -29,6 +29,10 @@ def admin_database_url() -> str:
     Refuses anything that isn't on this machine, so tests can never reach real data.
     """
     url = os.environ.get("TEST_DATABASE_URL") or LOCAL_SUPABASE_URL
+    # libpq also takes these from the environment, overriding what the URL says.
+    for var in ("PGHOSTADDR", "PGSERVICE", "PGSERVICEFILE"):
+        if os.environ.get(var):
+            raise RuntimeError(f"Unset {var} before running tests; it can redirect the connection.")
     # Parse as libpq does, so `?host=` / `?hostaddr=` overrides can't sneak past.
     params = conninfo_to_dict(url)
     hosts = {h for key in ("host", "hostaddr") for h in str(params.get(key) or "").split(",") if h}
