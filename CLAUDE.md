@@ -1,0 +1,47 @@
+# Siftly price tracker
+
+Personal price tracker for Gymshark and Alphalete that alerts only on real sales. Code does anything deterministic (fetch, parse, store); agents only make the judgment calls code can't.
+
+- Big picture: [docs/SPEC.md](docs/SPEC.md). Per-feature specs: [docs/FEATURES.md](docs/FEATURES.md).
+- Build one feature at a time, in ID order. Stop when the feature's acceptance boxes are ticked; don't start the next one.
+- Rules loaded alongside this file: [.claude/rules/security.md](.claude/rules/security.md) (always), [.claude/rules/adapters.md](.claude/rules/adapters.md) (adapter code and fixtures).
+
+## Stack
+- Python 3.12, managed by `uv` (never `pip install`; add deps with `uv add` / `uv add --dev`).
+- Ruff (lint + format), pytest, pre-commit (Ruff + gitleaks).
+- Later features add: Supabase Postgres, LangGraph, MCP, Langfuse, React + TypeScript (`web/`).
+
+## Commands
+```bash
+uv sync                                          # install everything
+uv run siftly --version                          # CLI entry point
+uv run pytest                                    # tests
+uv run ruff check . && uv run ruff format --check .   # lint + format check
+uv run pre-commit run --all-files                # everything the commit hook runs, incl. gitleaks
+uv run pre-commit install                        # once per clone
+```
+
+**Verify command** (run before saying a change is done, and show the output):
+```bash
+uv run ruff check . && uv run ruff format --check . && uv run pytest && uv run pre-commit run --all-files
+```
+
+## Layout
+- `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
+- `mcp/`: the `price-history` MCP server (F10). Not a Python package at the top level, so it can't shadow the `mcp` SDK.
+- `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
+- `tests/`: pytest. Never hits the network.
+- `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
+
+## Conventions
+- Type hints on all public functions. Prices are `Decimal` with an explicit currency.
+- Every new behaviour gets a test. Tests use fixtures, never live stores or real credentials.
+- Keep diffs small; remove anything the task didn't need before committing.
+- Commit as you go, at most 10 files per commit. Split bigger work into commits that each leave the project working; more than 10 needs the owner's explicit approval first.
+- Never commit with `--no-verify`. If the hook fails, fix the cause.
+- Commit messages and PRs state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
+- High risk tier: secrets, auth, data migrations/deletion, `.github/workflows/`, `.pre-commit-config.yaml`, `.claude/settings.json`.
+- When a change breaks a convention here or makes this file stale, update it in the same commit.
+
+## Non-goals (for now)
+Scraping Lululemon or Sephora directly, auto-buying, multiple users, a mobile app, RAG.
