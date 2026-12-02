@@ -15,6 +15,17 @@ Every spec has the same parts:
 - **Acceptance criteria:** a checklist; the feature is done when every box is ticked.
 - **Prompt for Claude Code:** a starting prompt to paste in.
 
+### Steps: one small PR each
+
+Every feature from F02 on is split into **Steps**. Build one step per session or PR, in order.
+
+- **One PR per step, at most 10 changed files.** Count everything: `pyproject.toml` and `uv.lock` (2 files whenever a dependency is added), docs updates, fixtures and tests. If a step won't fit, split it again before starting. Going over 10 needs the owner's explicit OK for that PR (e.g. generated scaffolding).
+- **[setup] steps are done by hand outside the repo** (accounts, keys, installs, dashboards). Claude gives click-by-click instructions and waits; they produce no PR, or at most a docs/`example.env` update.
+- **[checkpoint] steps wait on time or real data** (e.g. 3 days of scheduled runs). Don't start the next step until they pass.
+- **Fixture captures are their own PR.** Saved store responses are large and unreadable; review them only for cookies, tokens and personal data.
+- **(High)** marks steps that are High risk tier (schema/migrations, auth, CI, deploys, secrets). They get `/security-review`, a fresh-context review and a tested revert plan.
+- A feature's acceptance boxes are ticked when its last step lands.
+
 To build a feature, keep this file at `docs/FEATURES.md` (or copy one section into `docs/features/F04.md`), then paste the feature's prompt into Claude Code. Start a fresh session per feature so the context stays focused.
 
 F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on what you learn building the MVP, so flesh each one out (with Claude's help) when you reach it.
@@ -32,7 +43,7 @@ F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on
 | F07 | Drop rules and alert candidates | 2 | F06 | 1 session |
 | F08 | Email alerts with duplicate guard | 2 | F07 | 1 session |
 | F09 | Scheduled runs on GitHub Actions | 2 | F08 | 1 session |
-| F10 | price-history MCP server | 3 | F02 | 2–3 sessions |
+| F10 | price-history MCP server | 3 | F02, F08 | 2–3 sessions |
 | F11 | LangGraph run graph and state | 4 | F06, F10 | 2–3 sessions |
 | F12 | Sale analyst node | 4–5 | F11 | 2 sessions |
 | F13 | Verifier node | 5 | F12 | 2 sessions |
@@ -74,12 +85,12 @@ uv run ruff check . && uv run ruff format --check .
 
 **Acceptance criteria**
 
-- [ ] `uv sync` installs everything from a fresh clone
-- [ ] `uv run siftly --version` prints a version
-- [ ] `uv run pytest` passes (one smoke test)
-- [ ] pre-commit blocks a commit containing a fake API key
-- [ ] `CLAUDE.md` lists the commands and conventions; `security.md` rule exists
-- [ ] Repo pushed to GitHub as `siftly-price-tracker`
+- [x] `uv sync` installs everything from a fresh clone
+- [x] `uv run siftly --version` prints a version
+- [x] `uv run pytest` passes (one smoke test)
+- [x] pre-commit blocks a commit containing a fake API key
+- [x] `CLAUDE.md` lists the commands and conventions; `security.md` rule exists
+- [x] Repo pushed to GitHub as `siftly-price-tracker` (branch `f01-scaffold-v2`)
 
 **Prompt for Claude Code**
 
@@ -98,13 +109,23 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 
 **Scope**
 
-- `price_history_mcp/schema.sql` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
+- `price_history_mcp/migrations/001_initial.sql` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
+- The schema lives only in numbered SQL files in `price_history_mcp/migrations/` (`001_initial.sql`, `002_…`), applied in order and recorded in a `schema_migrations` table. Every later feature that changes the schema adds the next file. The live database holds price history that can't be recreated, so migrations only add, never drop or rewrite data, and each is High risk tier.
 - Prices as integer cents, timestamps in UTC, `observations` append-only (no update or delete in code).
 - Pydantic models in `tracker/models.py`: `Item`, `Observation`, `Alert`, `Run`.
 - `price_history_mcp/db.py` with plain functions for inserts and reads; connection string from `DATABASE_URL` in `.env`.
 - A local Postgres for tests (Docker or a separate Supabase test project) so tests never touch real data.
+- `example.env` (committed) lists every variable by name, with no values.
 
-**Out of scope:** the MCP server itself (F10), dashboard auth (F20), migrations tooling beyond a single SQL file.
+**Out of scope:** the MCP server itself (F10), dashboard auth (F20), a migrations framework (plain numbered SQL files are enough).
+
+**Steps**
+
+1. **[setup]** Choose the test database: Docker Postgres (install Docker Desktop) or a Supabase test project.
+2. **F02a** Pydantic models in `tracker/models.py` and their tests. No database yet.
+3. **F02b** Local test database: start/stop command, pytest fixture that gives each test a clean schema, `example.env`, CLAUDE.md commands.
+4. **F02c (High)** `001_initial.sql` plus the tiny migration runner and `schema_migrations` table; `db.py` functions and tests against the test database.
+5. **[setup]** Create the Supabase account and project, apply the migrations, put `DATABASE_URL` in `.env`, and confirm a read works.
 
 **Interfaces**
 
@@ -119,7 +140,8 @@ def finish_run(run_id: int, status: str, error: str | None = None) -> None
 
 **Acceptance criteria**
 
-- [ ] Supabase project created; `schema.sql` applied
+- [ ] Supabase project created; migrations applied and recorded in `schema_migrations`
+- [ ] Running the migrations twice changes nothing
 - [ ] `DATABASE_URL` read from `.env`, never hard-coded
 - [ ] Models reject a float price and a missing currency
 - [ ] Tests cover insert and read for each function against the test database
@@ -128,11 +150,10 @@ def finish_run(run_id: int, status: str, error: str | None = None) -> None
 **Prompt for Claude Code**
 
 ```
-Read docs/SPEC.md (Data model) and docs/FEATURES.md (F02). Build F02 only:
-schema.sql for items, observations, alerts, runs, approvals; Pydantic models in
-tracker/models.py; data-access functions in price_history_mcp/db.py using
-DATABASE_URL. Tests run against a local test database. Ask me before choosing
-between Docker Postgres and a Supabase test project.
+Read docs/SPEC.md (Data model) and docs/FEATURES.md (F02). Build the next
+unfinished F02 step only, at most 10 files. For [setup] steps, give me
+click-by-click instructions and wait. Ask me before choosing between Docker
+Postgres and a Supabase test project.
 ```
 
 ## F03 · Store and watchlist config
@@ -149,6 +170,11 @@ between Docker Postgres and a Supabase test project.
 - `siftly watchlist sync` upserts the list into `items`; items removed from the file become inactive, never deleted.
 
 **Out of scope:** adding items from the dashboard (F21), new-domain approvals (F16).
+
+**Steps**
+
+1. **F03a** `stores.yaml`, `watchlist.example.yaml`, the validating loader in `tracker/config.py`, and tests for valid files and each validation error.
+2. **F03b** `siftly watchlist sync`: upsert into `items`, mark removed items inactive, idempotency test.
 
 **Interfaces**
 
@@ -196,6 +222,13 @@ F02 data-access functions. Target prices are converted to integer cents.
 
 **Out of scope:** retries and rate limiting (F06), other Shopify stores (config only, later).
 
+**Steps**
+
+1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency.
+2. **F04b** Capture fixtures: 3 Alphalete responses (`.json`, plus `.js` if stock is missing) in `evals/fixtures/alphalete/`, with a short note of the URL and date each came from. Review only for cookies, tokens and personal data.
+3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
+4. **[setup]** One manual live check against a real watched item.
+
 **Interfaces**
 
 ```python
@@ -239,6 +272,13 @@ with no live calls.
 
 **Out of scope:** CloudFront 403 handling beyond raising `Blocked` (F09 decides where Gymshark runs).
 
+**Steps**
+
+1. **F05a** Capture fixtures: 3 product pages (including Light Hold Shorts and one with recommended products), plus a copy with `__NEXT_DATA__` removed. Review only for cookies, tokens and personal data.
+2. **F05b** `GymsharkAdapter` reading `__NEXT_DATA__`, matched by handle and size, with tests.
+3. **F05c** The ld+json fallback with its warning, and the fallback test.
+4. **[setup]** One manual live check.
+
 **Interfaces:** `GymsharkAdapter(StoreAdapter)`, same `fetch(item) -> Observation`.
 
 **Acceptance criteria**
@@ -272,8 +312,15 @@ with __NEXT_DATA__ removed to exercise the fallback.
 - 3 retries with backoff on timeouts and 5xx errors; no retry on 403 or 404.
 - One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
 - `--dry-run` fetches and prints without writing to the database.
+- `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).
 
 **Out of scope:** deciding whether a change matters (F07), parallel execution (F11).
+
+**Steps**
+
+1. **F06a** Fetch layer: domain allowlist, per-domain delay and retries with backoff, tested with mocked HTTP and mocked time.
+2. **F06b** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store.
+3. **F06c (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row.
 
 **Interfaces**
 
@@ -313,6 +360,11 @@ failure isolation, run logging and --dry-run. Mock HTTP in tests.
 
 **Out of scope:** fake-sale judgment (F12), live re-checks (F13).
 
+**Steps**
+
+1. **F07a** Pure rule functions in `tracker/rules.py` with table-driven tests.
+2. **F07b** Call them at the end of `siftly run` and write candidates to `alerts` with the run ID.
+
 **Interfaces**
 
 ```python
@@ -350,6 +402,13 @@ tests that cover every candidate type and every no-alert case.
 
 **Out of scope:** the LLM-written alert text (F13 onward), weekly digest (later).
 
+**Steps**
+
+1. **[setup]** Choose the provider and get credentials. Resend needs an account and a verified sending domain (DNS records). Gmail needs 2-step verification and an app password. Put the values in `.env` and the names in `example.env`.
+2. **F08a** Build the digest email (subject, plain text and HTML) from alerts, with no sending. Snapshot tests.
+3. **F08b** The sender behind an interface, the 7-day duplicate guard using `alerts.sent_at`, and a fake sender for tests.
+4. **[setup]** Send one real test email and check the numbers and links.
+
 **Interfaces**
 
 ```python
@@ -381,34 +440,51 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 - `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv`, runs `siftly watchlist sync` then `siftly run`.
 - Secrets from GitHub Secrets: `DATABASE_URL`, email credentials. The real watchlist comes from a `WATCHLIST_YAML` secret written to a file at run time.
-- `.github/workflows/tests.yml`: lint and tests on every push and pull request.
-- Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, add `--store` filtering and run Gymshark from your machine on a local schedule instead (cron or Task Scheduler).
+- `.github/workflows/tests.yml`: lint and tests on every push and pull request, with a Postgres service container for the database tests.
+- Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, use `--store` (from F06) to run Gymshark from your machine on a local schedule instead (launchd on macOS).
 - A failed run emails you once.
 
 **Out of scope:** the eval gate (F18).
+
+**Steps**
+
+1. **F09a (High)** `tests.yml`: lint and tests with a Postgres service container.
+2. **[setup]** Branch protection on `master` requiring the tests check.
+3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials, `WATCHLIST_YAML`.
+4. **F09b (High)** `scheduled-run.yml`: twice daily plus a manual trigger, and a failed run emails you once.
+5. **[checkpoint]** Gymshark access test over two days. If it's blocked, **F09c**: a local launchd schedule for `siftly run --store gymshark`.
+6. **[checkpoint]** 3 days of green scheduled runs, then 7 days of stored history and one real alert.
 
 **Acceptance criteria**
 
 - [ ] Scheduled runs succeed for 3 days in a row
 - [ ] No secret appears in workflow logs
 - [ ] Tests workflow blocks a pull request with a failing test
-- [ ] Gymshark access result recorded in the overview doc's "Still open" list
+- [ ] Gymshark access result recorded in the "Still open" list in `docs/SPEC.md`
 - [ ] Phase 1 done: a real price change reached your inbox, and 7 days of history are stored
 
 **Prompt for Claude Code**
 
 ```
-Read docs/FEATURES.md (F09). Build F09 only: scheduled-run.yml (twice daily plus
-manual trigger) and tests.yml, using GitHub Secrets for DATABASE_URL, email
-credentials and WATCHLIST_YAML. Add a --store filter to `siftly run` in case
-Gymshark has to run locally.
+Read docs/FEATURES.md (F09). Build the next unfinished F09 step only, at most
+10 files: tests.yml with a Postgres service, or scheduled-run.yml (twice daily
+plus manual trigger) using GitHub Secrets for DATABASE_URL, email credentials
+and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 ```
 
 ## F10 · price-history MCP server
 
 **Goal:** your own MCP server exposes Siftly's data as tools, usable by Claude Code now and by the agent harness from F11.
 
-**Depends on:** F02 · **Week:** 3 · **Size:** 2–3 sessions
+**Depends on:** F02 (F08 for `send_alert`) · **Week:** 3 · **Size:** 2–3 sessions
+
+**Steps**
+
+1. **[setup]** Read the MCP spec overview (about an hour) and install the MCP Inspector (`npx @modelcontextprotocol/inspector`).
+2. **F10a** Server skeleton over stdio, the three read tools, the MCP-client test harness, and `.mcp.json`.
+3. **F10b** Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`.
+4. **F10c** `send_alert`, which wraps F08's sender and refuses unverified or unapproved alerts, with a test.
+5. **[setup]** Check every tool in the MCP Inspector, and ask Claude Code the Light Hold Shorts question.
 
 **Scope**
 
@@ -451,6 +527,13 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** a run killed mid-fetch resumes without refetching finished items, and one failing store doesn't stop the graph.
 
+**Steps**
+
+1. **F11a** `RunState` in `harness/state.py` and a graph wrapping the existing plan, fetch, rules and alert steps, with placeholder nodes. No checkpointing yet.
+2. **F11b** Parallel per-store fetch executors, with retries and failure isolation moved from F06 into the nodes.
+3. **F11c (High)** LangGraph's Postgres checkpointer, a migration for `run_checkpoints`, and the kill-and-resume test.
+4. **F11d** Fetch executors write through the MCP tools instead of calling `db.py` directly.
+
 ## F12 · Sale analyst node
 
 **Goal:** an LLM node labels each candidate as real drop, fake sale, restock or target hit, using price history and your sale rules.
@@ -462,6 +545,13 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Output is a Pydantic `Label` with a short reason and confidence.
 
 **Done when:** hand-made test histories for each label are classified correctly, and an increase-then-drop is flagged as fake.
+
+**Steps**
+
+1. **[setup]** Anthropic API account: billing, a spend limit, and an API key in your env file (name added to `example.env`).
+2. **F12a** Fake-sale signals computed in plain code (compare-at above the 90-day max, a drop right after an increase), with tests.
+3. **F12b** The `Label` schema, `harness/prompts/analyst.md` and the analyst node, tested with a fake model.
+4. **F12c** Live-model check on the hand-made histories, with results noted in the PR.
 
 ## F13 · Verifier node
 
@@ -475,6 +565,11 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** planted wrong prices in fixtures are all rejected, and no unverified alert can be sent.
 
+**Steps**
+
+1. **F13a** Verifier node with a fresh context, plus fixtures with planted wrong prices.
+2. **F13b** Record the reason in `alerts.verifier_reason`; route approved alerts to `alert` and low confidence to `approve`, replacing the F07 shortcut.
+
 ## F14 · Langfuse tracing
 
 **Goal:** every run, node and tool call shows up in Langfuse with inputs, outputs, duration and cost.
@@ -485,6 +580,12 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Alerts to you on a cost spike, a tool failure rate above 10%, or a jump in verifier rejections.
 
 **Done when:** you can open any alert's trace and see exactly which data and prompts produced it.
+
+**Steps**
+
+1. **[setup]** Langfuse account (cloud) and keys in your env file.
+2. **F14a** Tracing on every run, node and tool call, saving the link in `runs.trace_url`.
+3. **F14b** Alerts on a cost spike, a tool failure rate above 10% and a jump in verifier rejections, sent by email.
 
 ## F15 · Guardrails: untrusted input and schemas
 
@@ -497,6 +598,11 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** fixtures with planted injection text in product descriptions never change a label, and every invalid output is logged.
 
+**Steps**
+
+1. **F15a** `guardrails/untrusted_input.py`: reduce product text to known fields and check it for injection patterns, with planted-injection fixtures.
+2. **F15b** `guardrails/schemas.py`: validate every agent output, retry once, then drop and log, applied to the analyst and verifier.
+
 ## F16 · Approval queue (backend)
 
 **Goal:** low-confidence alerts and new store domains wait for your yes or no instead of going out automatically.
@@ -507,6 +613,12 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Until the dashboard exists (F22), approve with `siftly approvals list` and `siftly approvals decide <id> yes|no`.
 
 **Done when:** a low-confidence alert is sent only after you approve it, and a rejected one never is.
+
+**Steps**
+
+1. **F16a** The `approve` node writes to `approvals` and pauses that item (LangGraph interrupt).
+2. **F16b** `siftly approvals list` and `siftly approvals decide <id> yes|no`, which resume the paused item.
+3. **F16c** New store domains wait in `approvals` before `stores.yaml` changes take effect.
 
 ## F17 · Golden dataset, eval runner and LLM judge
 
@@ -521,17 +633,30 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** the eval run is repeatable, takes under 5 minutes, and exits non-zero when any metric is below target.
 
+**Steps**
+
+1. **F17a** Golden case format, loader and the first 5 cases.
+2. **F17b** `run_evals.py`: metrics against targets, non-zero exit below target, and results saved to an `eval_runs` table (migration, **High**) so the dashboard can show them (F22).
+3. **F17c** The LLM-as-judge rubric in `evals/judges/` for alert emails.
+4. **F17d+** Label the remaining cases in batches of at most 10 files each (use Sunday sessions).
+
 ## F18 · CI eval gate
 
 **Goal:** a prompt, rule or model change that makes alerts worse can't be merged.
 
 **Depends on:** F17 · **Week:** 7 · **Size:** 1 session
 
-- `.github/workflows/evals.yml` runs `run_evals.py` on every push and pull request, with the model API key from GitHub Secrets.
+- `.github/workflows/evals.yml` runs `run_evals.py` on pull requests that touch prompts, rules, harness or `evals/`, with the model API key from GitHub Secrets.
 - Results posted as a summary on the pull request; a metric below target fails the check.
 - Keep a record of each failure the gate catches: they become the blog post.
 
 **Done when:** a deliberately weakened analyst prompt fails the check on a pull request.
+
+**Steps**
+
+1. **[setup]** Add the model API key to GitHub Secrets.
+2. **F18a (High)** `evals.yml`: run on pull requests that touch prompts, rules, harness or `evals/`, not on every push, to limit model cost. A metric below target fails the check.
+3. **F18b (High)** Post the results as a summary on the pull request.
 
 ## F19 · Remote MCP with OAuth
 
@@ -545,6 +670,14 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** Claude Code connects to the remote server after signing in, and a request without a valid token is refused.
 
+**Steps**
+
+1. **[setup]** Choose a host and create the account.
+2. **F19a** HTTP transport alongside stdio, running locally without auth.
+3. **F19b (High)** OAuth per the MCP authorization spec: token validation, refusing requests without a valid token.
+4. **F19c (High)** Read tools for any signed-in client, write tools only for your account.
+5. **F19d (High)** Deploy, with secrets on the host.
+
 ## F20 · Dashboard foundation and sign-in
 
 **Goal:** a React and TypeScript app in `web/` where only you can sign in and see Siftly's data.
@@ -556,6 +689,16 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Layout with pages for watchlist, alerts, approvals and evals (empty for now).
 
 **Done when:** you can sign in on the deployed site, and a signed-out visitor sees nothing.
+
+**Steps**
+
+1. **[setup]** Install the Node toolchain and enable Supabase Auth in the dashboard.
+2. **F20a** Vite + React + TypeScript scaffold. Generated files likely exceed 10, so this one PR needs the owner's explicit OK.
+3. **F20b** ESLint, Prettier, the `web.md` rule file and a web lint/build CI job (**High**).
+4. **F20c (High)** Supabase Auth sign-in.
+5. **F20d (High)** Row-level security policies (migration) so the browser reads only your rows.
+6. **F20e** Layout with empty watchlist, alerts, approvals and evals pages.
+7. **[setup]** Hosting account and first deploy.
 
 ## F21 · Price charts and alert history
 
@@ -569,6 +712,13 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 
 **Done when:** you can label an alert from the dashboard and see it reflected in the eval data.
 
+**Steps**
+
+1. **F21a** Data queries for price history and alerts.
+2. **F21b** Price chart per item: compare-at, 90-day low and alert points.
+3. **F21c** Alert history with your real-deal label, saved to `alerts.your_label`.
+4. **F21d** Money saved total.
+
 ## F22 · Approval queue and eval results UI
 
 **Goal:** approve or reject waiting alerts in one click, and see eval results without opening GitHub.
@@ -579,6 +729,11 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Latest eval run per metric against target, with a link to the CI run.
 
 **Done when:** a low-confidence alert can be approved from your phone and arrives by email shortly after.
+
+**Steps**
+
+1. **F22a** Approval cards with approve and reject actions.
+2. **F22b** Eval results view, read from the `eval_runs` table (F17b), with a link to the CI run.
 
 ## F23 · Showcase: README, failure modes, blog post
 
@@ -592,6 +747,13 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Blog post from the eval failures logged in F18.
 
 **Done when:** someone who hasn't seen the project can explain how an alert is produced after reading the README.
+
+**Steps**
+
+1. **F23a** README: tagline, what Siftly does, architecture diagram, skills-to-code map, eval numbers, how to run it.
+2. **F23b** Known failure modes section.
+3. **[setup]** Record the demo GIF, then a PR adding it to the README.
+4. The blog post is written outside the repo.
 
 ## Stretch features
 

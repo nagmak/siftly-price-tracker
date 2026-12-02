@@ -42,7 +42,7 @@ siftly-price-tracker/
 ├── price_history_mcp/
 │   ├── server.py                # MCP tools; HTTP transport + OAuth later
 │   ├── db.py
-│   └── schema.sql               # Postgres schema
+│   └── migrations/              # numbered SQL files: the schema, add-only
 ├── tracker/                     # RUN TIME
 │   ├── harness/
 │   │   ├── graph.py             # LangGraph: plan → fetch → analyze → verify → approve → alert
@@ -71,7 +71,7 @@ siftly-price-tracker/
 └── .github/workflows/
     ├── scheduled-run.yml        # twice daily
     ├── tests.yml
-    └── evals.yml                # eval gate on every push
+    └── evals.yml                # eval gate on PRs touching prompts, rules, harness, evals
 ```
 
 ## Functional requirements
@@ -102,7 +102,7 @@ P0 is needed for the Phase 1 MVP; P1 makes it a showcase; P2 is polish.
 | G3 | Human approval before new or risky actions: adding a store domain, and alerts the verifier marks low-confidence wait in an approval queue | P1 | 4 |
 | E1 | Eval script scores the golden dataset: fake-sale recall, alert precision, verifier catch rate, injection catch rate | P1 | 5 |
 | E2 | LLM-as-judge scores alert emails for accuracy and clarity against a rubric | P1 | 5 |
-| E3 | Evals run in GitHub Actions on every push; any metric below target fails the build | P1 | 5 |
+| E3 | Evals run in GitHub Actions on pull requests that touch prompts, rules, harness or evals; any metric below target fails the build | P1 | 5 |
 | M2 | MCP server served over HTTP with OAuth sign-in, so the dashboard and other clients connect securely | P1 | 6 |
 | U1 | React/TypeScript dashboard: price charts, approval queue, eval results, trace links, money saved | P2 | 7 |
 | N3 | Weekly digest of changes and money saved | P2 | 7 |
@@ -130,7 +130,10 @@ Postgres on Supabase: LangGraph checkpoints run state there, and the dashboard r
 | `alerts` | id, item_id, run_id, created_at, type, price_cents, verified, confidence, verifier_reason, sent_at, your_label | Every candidate alert, including rejected ones; `your_label` feeds the evals |
 | `approvals` | id, kind, payload, status, requested_at, decided_at | The human-in-the-loop queue shown in the dashboard |
 | `runs` | id, started_at, finished_at, status, error, model_cost_usd, trace_url | Run health, cost and a link to its Langfuse trace |
-| `run_checkpoints` | run_id, step, state | LangGraph state after each step, so runs resume |
+| `run_checkpoints` | run_id, step, state | LangGraph state after each step, so runs resume (F11) |
+| `store_health` | store, consecutive_failures, unhealthy_since | Marks a store unhealthy after 3 failed runs (F06) |
+| `eval_runs` | id, ran_at, git_sha, metric, value, target, passed, ci_url | Eval results, so the dashboard can show them (F17, F22) |
+| `schema_migrations` | version, applied_at | Which numbered migrations have been applied (F02) |
 
 ## Agent harness
 
@@ -168,12 +171,12 @@ The `price-history` MCP server exposes `list_watchlist`, `add_watch_item`, `reco
 
 ## Evals and success metrics
 
-Evals are the clearest differentiator, so they gate every push rather than living in a notebook. Targets are starting proposals; adjust once there is real data.
+Evals are the clearest differentiator, so they gate every pull request that could change alert quality, rather than living in a notebook. Targets are starting proposals; adjust once there is real data.
 
 - **Golden dataset:** 20–30 cases in `evals/golden/`, each a saved price history plus the expected label: real drops, fake sales (inflated compare-at, drop right after an increase), restocks, and pages with planted prompt injections.
 - **Offline script:** `run_evals.py` runs the graph against the golden set using saved fixtures, with no live calls.
 - **LLM-as-judge:** a rubric scores each alert email for factual accuracy (prices match the data) and clarity.
-- **CI gate:** `evals.yml` runs on every push and fails the build when any metric drops below target, so a prompt or rule change can't silently make alerts worse.
+- **CI gate:** `evals.yml` runs on pull requests that touch prompts, rules, harness or `evals/` and fails the build when any metric drops below target, so a prompt or rule change can't silently make alerts worse.
 
 | Metric | How it's measured | Target |
 | --- | --- | --- |
@@ -220,7 +223,7 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 - [ ] Write `adapters/gymshark.py`: parse `__NEXT_DATA__` (ld+json fallback), return observations in cents
 - [ ] Write `adapters/shopify.py` for Alphalete using the product `.json` URL
 - [ ] Save 3 pages or responses per store to `evals/fixtures/` and write adapter tests against them
-- [ ] Create the Supabase project, put its connection string in GitHub Secrets, apply `schema.sql` and append observations
+- [ ] Create the Supabase project, put its connection string in GitHub Secrets, apply the migrations and append observations
 - [ ] Add the simple rule: alert if the price is lower than last time or at or below target
 - [ ] Send alerts by email, with the 7-day duplicate guard
 - [ ] Add `scheduled-run.yml` to run twice a day
@@ -238,6 +241,7 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 | Frontend | React + TypeScript dashboard |
 | Repo | Public, named siftly-price-tracker; the product and website are called Siftly (repo tagline: "Multi-agent price tracker that watches your wishlist, filters out fake sales and verifies every alert (LangGraph agent harness, MCP, guardrails and evals)"; website tagline to be decided). Credentials in GitHub Secrets; only `watchlist.example.yaml` committed; no database files or logs |
 | Alerts | Email |
+| Schema changes | Numbered, add-only SQL migrations in `price_history_mcp/migrations/`, recorded in `schema_migrations`; never drop or rewrite price history |
 | MCP server folder | `price_history_mcp/`, not `mcp/`: a local `mcp` package would shadow the official `mcp` SDK that the server imports |
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |
