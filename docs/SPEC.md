@@ -212,22 +212,9 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 | 9 | 7. Dashboard + showcase | Charts, approval queue, eval results; README with diagram and known failure modes; blog post | Frontend, showcase |
 | Later | Stretch | Lululemon and Sephora through browser automation; A2A wrapper | Extra |
 
-### Phase 1 checklist
+### Phase 1 progress
 
-- [x] Confirm Gymshark `__NEXT_DATA__` price (15.2) and compareAtPrice (38) belong to the viewed product
-- [x] Confirm currency: Gymshark (ca.gymshark.com) and Alphalete (.json) return CAD
-- [ ] Run the access test from a GitHub Actions run; if Gymshark gets 403, run its adapter on your own machine
-- [ ] Create the repo with the structure above (Python 3.12, `uv`)
-- [ ] Add 3–5 real items to `watchlist.yaml`, from Gymshark and Alphalete
-- [ ] Write `adapters/gymshark.py`: parse `__NEXT_DATA__` (ld+json fallback), return observations in cents
-- [ ] Write `adapters/shopify.py` for Alphalete using the product `.json` URL
-- [ ] Save 3 pages or responses per store to `evals/fixtures/` and write adapter tests against them
-- [ ] Create the Supabase project, put its connection string in GitHub Secrets, apply the migrations and append observations
-- [ ] Add the simple rule: alert if the price is lower than last time or at or below target
-- [ ] Send alerts by email, with the 7-day duplicate guard
-- [ ] Add `scheduled-run.yml` to run twice a day
-- [ ] Write a first `CLAUDE.md` describing the project and its rules
-- [ ] Done when: a real price change reaches your inbox, and 7 days of history are stored
+Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.md`. Already confirmed before building: Gymshark's `__NEXT_DATA__` `price` (15.2) and `compareAtPrice` (38) belong to the viewed product, and both stores return CAD.
 
 ## Decisions
 

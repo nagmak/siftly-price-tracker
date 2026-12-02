@@ -9,35 +9,21 @@ import psycopg
 import pytest
 
 from price_history_mcp import db
+from tests.conftest import item_data, observation_data
 from tracker.models import Item, Observation
-
-URL = "https://ca.gymshark.com/products/gymshark-light-hold-shorts-gs-black"
 
 Conn = psycopg.Connection[Any]
 
 
 def shorts(**overrides: Any) -> Item:
-    data: dict[str, Any] = {
-        "store": "gymshark",
-        "handle": "gymshark-light-hold-shorts-gs-black",
-        "url": URL,
-        "size": "S",
-        "target_price_cents": 2000,
-    }
-    return Item.model_validate(data | overrides)
+    return Item.model_validate(item_data(**overrides))
 
 
 def reading(item_id: int, ago: timedelta, price: int = 1520, **overrides: Any) -> Observation:
-    data: dict[str, Any] = {
-        "item_id": item_id,
-        "observed_at": datetime.now(UTC) - ago,
-        "price_cents": price,
-        "compare_at_cents": 3800,
-        "currency": "CAD",
-        "in_stock": True,
-        "source_url": URL,
-    }
-    return Observation.model_validate(data | overrides)
+    when = datetime.now(UTC) - ago
+    return Observation.model_validate(
+        observation_data(item_id=item_id, observed_at=when, price_cents=price, **overrides)
+    )
 
 
 # --- items -----------------------------------------------------------------

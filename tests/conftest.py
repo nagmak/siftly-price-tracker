@@ -8,19 +8,52 @@ back, so tests start clean and can't affect each other.
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
+from typing import Any
 
 import psycopg
 import pytest
 from psycopg import sql
-from psycopg.conninfo import conninfo_to_dict
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 # Supabase local's fixed development credentials (`supabase status`); not a secret.
 LOCAL_SUPABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
 TEST_DB_NAME = "siftly_test"
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "supabase" / "migrations"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+# --- sample data shared by model and database tests ------------------------
+
+SHORTS_URL = "https://ca.gymshark.com/products/gymshark-light-hold-shorts-gs-black"
+NOW = datetime(2026, 12, 1, 12, 0, tzinfo=UTC)
+
+
+def item_data(**overrides: Any) -> dict[str, Any]:
+    """A valid `Item` payload (Light Hold Shorts, size S) with overrides applied."""
+    return {
+        "store": "gymshark",
+        "handle": "gymshark-light-hold-shorts-gs-black",
+        "url": SHORTS_URL,
+        "size": "S",
+        "target_price_cents": 2000,
+    } | overrides
+
+
+def observation_data(**overrides: Any) -> dict[str, Any]:
+    """A valid `Observation` payload (on sale: 15.20, was 38.00) with overrides applied."""
+    return {
+        "item_id": 1,
+        "observed_at": NOW,
+        "price_cents": 1520,
+        "compare_at_cents": 3800,
+        "currency": "CAD",
+        "in_stock": True,
+        "source_url": SHORTS_URL,
+    } | overrides
+
+
+# --- local test database ---------------------------------------------------
 
 
 def admin_database_url() -> str:
@@ -44,11 +77,6 @@ def admin_database_url() -> str:
     return url
 
 
-def with_database(url: str, name: str) -> str:
-    parts = urlsplit(url)
-    return urlunsplit(parts._replace(path=f"/{name}"))
-
-
 @pytest.fixture(scope="session")
 def test_database_url() -> str:
     """Create a fresh `siftly_test` database for this session and return its URL."""
@@ -64,7 +92,7 @@ def test_database_url() -> str:
         name = sql.Identifier(TEST_DB_NAME)
         admin.execute(sql.SQL("DROP DATABASE IF EXISTS {} WITH (FORCE)").format(name))
         admin.execute(sql.SQL("CREATE DATABASE {}").format(name))
-    url = with_database(admin_url, TEST_DB_NAME)
+    url = make_conninfo(admin_url, dbname=TEST_DB_NAME)
     apply_migrations(url)
     return url
 
