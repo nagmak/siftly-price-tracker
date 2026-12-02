@@ -1,11 +1,15 @@
 """Plain data-access functions for Siftly's Postgres database.
 
 Every function takes an open connection and never commits: the caller owns
-the transaction (a run commits once; tests roll back). The schema lives in
+the transaction (tests roll back). Commit small and often, never one
+transaction for a whole run: commit `start_run` right away and each item's
+writes as they land (or use a savepoint per item). Otherwise one failed
+INSERT aborts the transaction and loses every store's readings, and a killed
+run keeps nothing to resume from (F06, F11). The schema lives in
 supabase/migrations/.
 
-`observations` is append-only: this module has no update or delete for it,
-and the database refuses both (trigger in the initial migration).
+`observations` is append-only: this module has no update, delete or truncate
+for it, and the database refuses all three (trigger in the initial migration).
 """
 
 import os
@@ -29,12 +33,20 @@ def connect(url: str | None = None) -> psycopg.Connection[Any]:
     """Open a connection to DATABASE_URL (or `url`). Never hard-code the URL."""
     url = url or os.environ.get("DATABASE_URL")
     if not url:
-        raise RuntimeError("DATABASE_URL is not set. Add it to your env file (see example.env).")
+        raise RuntimeError(
+            "DATABASE_URL is not set. Put it in your env file (see example.env) and run "
+            "commands with `uv run --env-file <file> ...`."
+        )
     return psycopg.connect(url)
 
 
 def upsert_item(conn: psycopg.Connection[Any], item: Item) -> int:
-    """Insert a watched variant, or update it (and mark it active) if it exists."""
+    """Insert a watched variant, or update it (and mark it active) if it exists.
+
+    Watchlist sync passes no title or variant_id, so existing values found by
+    the adapters are kept rather than overwritten with NULL. A NULL target price
+    does clear the target. `item.active` is ignored: upserting always activates.
+    """
     row = conn.execute(
         """
         INSERT INTO items (store, handle, url, title, variant_id, size, colour,
@@ -43,8 +55,8 @@ def upsert_item(conn: psycopg.Connection[Any], item: Item) -> int:
                 %(colour)s, %(target_price_cents)s, true)
         ON CONFLICT ON CONSTRAINT items_variant_key DO UPDATE SET
             url = EXCLUDED.url,
-            title = EXCLUDED.title,
-            variant_id = EXCLUDED.variant_id,
+            title = COALESCE(EXCLUDED.title, items.title),
+            variant_id = COALESCE(EXCLUDED.variant_id, items.variant_id),
             target_price_cents = EXCLUDED.target_price_cents,
             active = true
         RETURNING id

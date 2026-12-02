@@ -20,8 +20,8 @@ create table public.items (
     url text not null check (url like 'https://%'),
     title text,
     variant_id text,
-    size text,
-    colour text,
+    size text check (size <> ''),  -- use NULL for "no size", so '' can't duplicate a variant
+    colour text check (colour <> ''),
     target_price_cents integer check (target_price_cents >= 0),
     active boolean not null default true,
     added_at timestamptz not null default now(),
@@ -43,7 +43,8 @@ create table public.observations (
 
 create index observations_item_time on public.observations (item_id, observed_at desc);
 
--- Price history is append-only: refuse UPDATE and DELETE at the database level.
+-- Price history is append-only: refuse UPDATE, DELETE and TRUNCATE at the database
+-- level (TRUNCATE ... CASCADE from items is refused too).
 create function public.observations_append_only() returns trigger
 language plpgsql
 set search_path = ''
@@ -54,7 +55,7 @@ end;
 $$;
 
 create trigger observations_append_only
-    before update or delete on public.observations
+    before update or delete or truncate on public.observations
     for each statement execute function public.observations_append_only();
 
 create table public.alerts (
@@ -92,3 +93,14 @@ alter table public.items enable row level security;
 alter table public.observations enable row level security;
 alter table public.alerts enable row level security;
 alter table public.approvals enable row level security;
+
+-- Supabase grants the API roles every table privilege by default, including
+-- TRUNCATE, which RLS doesn't cover. Take them all away; F20 grants back only
+-- the SELECT the dashboard needs, so a loose policy can't open writes.
+revoke all on all tables in schema public from anon, authenticated;
+revoke all on all sequences in schema public from anon, authenticated;
+revoke execute on function public.observations_append_only() from public, anon, authenticated;
+-- Same for tables, sequences and functions that later migrations create.
+alter default privileges in schema public revoke all on tables from anon, authenticated;
+alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges in schema public revoke execute on functions from public, anon, authenticated;

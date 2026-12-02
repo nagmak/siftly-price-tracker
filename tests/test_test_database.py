@@ -27,6 +27,10 @@ def test_changes_are_rolled_back_between_tests(db_conn: psycopg.Connection) -> N
     [
         "postgresql://user:pw@db.abcdefgh.supabase.co:5432/postgres",
         "postgresql://user:pw@10.0.0.5:5432/postgres",
+        # libpq overrides that a plain hostname check would miss
+        "postgresql://user:pw@localhost/postgres?host=db.abcdefgh.supabase.co",
+        "postgresql://user:pw@localhost/postgres?hostaddr=10.0.0.5",
+        "postgresql://user:pw@127.0.0.1,db.abcdefgh.supabase.co/postgres",
     ],
 )
 def test_refuses_non_local_database(monkeypatch: pytest.MonkeyPatch, url: str) -> None:

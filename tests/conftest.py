@@ -14,6 +14,7 @@ from urllib.parse import urlsplit, urlunsplit
 import psycopg
 import pytest
 from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict
 
 # Supabase local's fixed development credentials (`supabase status`); not a secret.
 LOCAL_SUPABASE_URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
@@ -28,10 +29,12 @@ def admin_database_url() -> str:
     Refuses anything that isn't on this machine, so tests can never reach real data.
     """
     url = os.environ.get("TEST_DATABASE_URL") or LOCAL_SUPABASE_URL
-    host = urlsplit(url).hostname
-    if host not in LOCAL_HOSTS:
+    # Parse as libpq does, so `?host=` / `?hostaddr=` overrides can't sneak past.
+    params = conninfo_to_dict(url)
+    hosts = {h for key in ("host", "hostaddr") for h in str(params.get(key) or "").split(",") if h}
+    if not hosts or not hosts <= LOCAL_HOSTS:
         raise RuntimeError(
-            f"TEST_DATABASE_URL must point at a local database, not {host!r}. "
+            f"TEST_DATABASE_URL must point at a local database, not {sorted(hosts)!r}. "
             "Tests never run against a remote Supabase project."
         )
     return url
@@ -63,7 +66,12 @@ def test_database_url() -> str:
 
 
 def apply_migrations(url: str) -> None:
-    """Apply supabase/migrations/*.sql in filename (timestamp) order, as Supabase does."""
+    """Apply supabase/migrations/*.sql in filename (timestamp) order.
+
+    Same order as Supabase, but into a bare database in one transaction. The bare
+    database lacks Supabase's default API grants, so API lockdown is checked on
+    Supabase local itself (`supabase db reset`), not by these tests.
+    """
     with psycopg.connect(url) as conn:
         for path in sorted(MIGRATIONS_DIR.glob("*.sql")):
             conn.execute(path.read_text())  # trusted repo file, no parameters

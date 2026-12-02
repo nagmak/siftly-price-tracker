@@ -100,7 +100,13 @@ def test_price_history_rejects_non_positive_days(db_conn: Conn) -> None:
 
 
 @pytest.mark.parametrize(
-    "statement", ["UPDATE observations SET price_cents = 1", "DELETE FROM observations"]
+    "statement",
+    [
+        "UPDATE observations SET price_cents = 1",
+        "DELETE FROM observations",
+        "TRUNCATE observations",
+        "TRUNCATE items CASCADE",
+    ],
 )
 def test_observations_are_append_only_in_the_database(db_conn: Conn, statement: str) -> None:
     item_id = db.upsert_item(db_conn, shorts())
@@ -109,9 +115,23 @@ def test_observations_are_append_only_in_the_database(db_conn: Conn, statement: 
         db_conn.execute(statement)
 
 
-def test_db_module_has_no_observation_update_or_delete() -> None:
+def test_db_module_has_no_observation_update_delete_or_truncate() -> None:
     source = inspect.getsource(db)
-    assert not re.search(r"(UPDATE|DELETE FROM)\s+observations", source, re.IGNORECASE)
+    pattern = r"(UPDATE|DELETE\s+FROM|TRUNCATE)\s+(TABLE\s+)?(public\.)?observations"
+    assert not re.search(pattern, source, re.IGNORECASE)
+
+
+def test_upsert_keeps_adapter_details_when_sync_omits_them(db_conn: Conn) -> None:
+    item_id = db.upsert_item(db_conn, shorts(title="Light Hold Shorts", variant_id="v-s"))
+    db.upsert_item(db_conn, shorts())  # watchlist sync: no title or variant_id
+    [item] = db.list_active_items(db_conn)
+    assert (item.id, item.title, item.variant_id) == (item_id, "Light Hold Shorts", "v-s")
+
+
+@pytest.mark.parametrize("column", ["size", "colour"])
+def test_empty_size_or_colour_rejected(db_conn: Conn, column: str) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation):
+        db.upsert_item(db_conn, shorts(**{column: ""}))
 
 
 @pytest.mark.parametrize(
@@ -158,6 +178,19 @@ def test_finish_run_refuses_unknown_or_finished_runs(db_conn: Conn) -> None:
 
 
 # --- connection and security ----------------------------------------------
+
+
+def test_connect_opens_given_url(test_database_url: str) -> None:
+    with db.connect(test_database_url) as conn:
+        assert conn.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_connect_reads_database_url(
+    monkeypatch: pytest.MonkeyPatch, test_database_url: str
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", test_database_url)
+    with db.connect() as conn:
+        assert conn.execute("SELECT current_database()").fetchone() == ("siftly_test",)
 
 
 def test_connect_requires_database_url(monkeypatch: pytest.MonkeyPatch) -> None:
