@@ -109,40 +109,42 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 
 **Scope**
 
-- `price_history_mcp/migrations/001_initial.sql` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
-- The schema lives only in numbered SQL files in `price_history_mcp/migrations/` (`001_initial.sql`, `002_…`), applied in order and recorded in a `schema_migrations` table. Every later feature that changes the schema adds the next file. The live database holds price history that can't be recreated, so migrations only add, never drop or rewrite data, and each is High risk tier.
+- The initial migration in `supabase/migrations/` creating `items`, `observations`, `alerts`, `runs` and `approvals` (columns as in the overview's data model). `run_checkpoints` waits for F11.
+- The schema lives only in Supabase CLI migrations: timestamped SQL files in `supabase/migrations/` (create with `supabase migration new <name>`), applied with `supabase migration up` locally and `supabase db push` to the real project; Supabase records them in `supabase_migrations.schema_migrations`. Every later feature that changes the schema adds a new file. Row-level security is on for every table (Supabase exposes `public` through its API); F20 adds policies. The live database holds price history that can't be recreated, so migrations only add, never drop or rewrite data, and each is High risk tier.
 - Prices as integer cents, timestamps in UTC, `observations` append-only (no update or delete in code).
 - Pydantic models in `tracker/models.py`: `Item`, `Observation`, `Alert`, `Run`.
-- `price_history_mcp/db.py` with plain functions for inserts and reads; connection string from `DATABASE_URL` in `.env`.
+- `price_history_mcp/db.py` with plain functions for inserts and reads; connection string from the `DATABASE_URL` environment variable, kept in `.env` and loaded with `uv run --env-file .env ...` (no dotenv library). Callers commit per item or step, never once per run, so one failure can't lose a whole run (F06, F11).
 - A local Postgres for tests (Docker or a separate Supabase test project) so tests never touch real data.
 - `example.env` (committed) lists every variable by name, with no values.
 
-**Out of scope:** the MCP server itself (F10), dashboard auth (F20), a migrations framework (plain numbered SQL files are enough).
+**Out of scope:** the MCP server itself (F10), dashboard auth and RLS policies (F20), any migration tooling beyond the Supabase CLI.
 
 **Steps**
 
 1. **[setup]** Choose the test database: Docker Postgres (install Docker Desktop) or a Supabase test project.
 2. **F02a** Pydantic models in `tracker/models.py` and their tests. No database yet.
 3. **F02b** Local test database: start/stop command, pytest fixture that gives each test a clean schema, `example.env`, CLAUDE.md commands.
-4. **F02c (High)** `001_initial.sql` plus the tiny migration runner and `schema_migrations` table; `db.py` functions and tests against the test database.
-5. **[setup]** Create the Supabase account and project, apply the migrations, put `DATABASE_URL` in `.env`, and confirm a read works.
+4. **F02c (High)** The initial Supabase migration (tables, append-only trigger on `observations`, RLS on), `db.py` functions, and tests against the test database.
+5. **[setup]** Create the Supabase account and project, link it (`supabase link`), apply the migrations with `supabase db push`, put `DATABASE_URL` in `.env`, and confirm a read works.
 
 **Interfaces**
 
 ```python
-def upsert_item(item: Item) -> int
-def list_active_items() -> list[Item]
-def record_observation(obs: Observation) -> int
-def get_price_history(item_id: int, days: int) -> list[Observation]
-def start_run() -> int
-def finish_run(run_id: int, status: str, error: str | None = None) -> None
+# Each takes an open connection and never commits; the caller owns the transaction.
+def connect(url: str | None = None) -> Connection  # DATABASE_URL by default
+def upsert_item(conn, item: Item) -> int
+def list_active_items(conn) -> list[Item]
+def record_observation(conn, obs: Observation) -> int
+def get_price_history(conn, item_id: int, days: int) -> list[Observation]
+def start_run(conn) -> int
+def finish_run(conn, run_id: int, status: str, error: str | None = None) -> None
 ```
 
 **Acceptance criteria**
 
-- [ ] Supabase project created; migrations applied and recorded in `schema_migrations`
-- [ ] Running the migrations twice changes nothing
-- [ ] `DATABASE_URL` read from `.env`, never hard-coded
+- [ ] Supabase project created; migrations applied with `supabase db push`
+- [ ] `supabase migration list` shows local and remote in sync
+- [ ] `DATABASE_URL` read from the environment (loaded from `.env` by `uv run --env-file`), never hard-coded
 - [ ] Models reject a float price and a missing currency
 - [ ] Tests cover insert and read for each function against the test database
 - [ ] `observations` has no update or delete path in code
