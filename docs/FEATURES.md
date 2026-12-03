@@ -219,21 +219,23 @@ F02 data-access functions. Target prices are converted to integer cents.
 **Scope**
 
 - `tracker/adapters/base.py`: the `StoreAdapter` interface every store implements.
-- `tracker/adapters/shopify.py`: one request per item to `/products/<handle>.js` (built from the store's domain and the handle, never `item.url`), which has prices in cents, compare-at prices, option names and per-variant stock. Pick the variant matching the watched size and colour (case-insensitive; `color` or `colour`). Currency comes from `stores.yaml`.
-- Why `.js`, not `.json`: Alphalete's `.json` has no stock field, so it would need a second request, breaking the one-request-per-product rule. A test checks the saved `.json` and `.js` agree on every price and that `.json`'s currency matches the config.
+- `tracker/http.py` (F04d): all fetching goes through a `Fetcher`, backed by the system `curl` program (Python HTTP clients get 429 from Alphalete; curl with an honest User-Agent gets 200). It enforces the domain allowlist, the per-domain delay plus jitter, retries, and stops a store after a 429 (`RateLimited`).
+- `tracker/adapters/shopify.py`: one request per item to `/products/<handle>.json` (built from the store's domain and the handle, never `item.url`), with decimal prices, compare-at prices, option names and tags. Pick the variant matching the watched size and colour (case-insensitive; `color` or `colour`). Currency comes from `stores.yaml`; a different `price_currency` is a `ParseError`.
+- Stock comes from `inventory-instock:<size>` tags (a size not tagged is sold out). With no such tags, or options beyond Size, the price is recorded with `in_stock = None` (unknown) and a warning; never a second request. A test checks the tags agree with `.js`'s `available` for every size in the saved fixtures.
 - `compare_at_cents` is set only when the compare-at price is above the price (Alphalete repeats the price as compare-at when nothing is on sale), so it means "shown as a sale".
-- Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403, 429), `Unavailable` (5xx, timeout, connection or body error: the only one F06 retries), `VariantMissing`, `ParseError` (wrong shape, not JSON, or over the 5 MB body cap). Bad URLs raise a plain, non-retryable `AdapterError`; no `httpx` exception escapes, and error messages never include text the store sent.
+- Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403), `RateLimited` (429, a `Blocked` carrying Retry-After), `Unavailable` (5xx, timeout, connection error: the only one retried), `VariantMissing`, `ParseError` (price unreadable, wrong shape, not JSON, or over the 5 MB body cap). Bad or non-allowlisted URLs raise a plain, non-retryable `AdapterError`; error messages never include text the store sent.
 - Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
-- Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`; the `.json` has no stock field, so stock always comes from `.js`.
+- Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`.
 
-**Out of scope:** retries and rate limiting (F06), other Shopify stores (config only, later).
+**Out of scope:** counting 429s toward store health (F06), other Shopify stores (config only, later).
 
 **Steps**
 
 1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` streams the body with a 5 MB cap and maps failures to the typed errors).
 2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
-4. **[setup]** One manual live check against a real watched item. 2026-12-02: the live fetch got 429 (Cloudflare, `Retry-After: 60`) about 40 min after the fixture captures, and again 90 s later, from both httpx and urllib, so it's a limit on the IP, not the client; the adapter reported `Blocked` as designed. In the browser, size S showed 60.00, no compare-at, in stock, matching the fixture result. Retry once on 2026-12-03 to see whether the block is temporary.
+4. **F04d** `tracker/http.py`: the curl-based `Fetcher` (honest headers, allowlist, delay + jitter, retries, `RateLimited`, a log line per request); `ShopifyAdapter` reads `.json` with stock from tags; `in_stock` nullable (High: migration); httpx removed; Alphalete `delay_seconds: 15` (High).
+5. **[setup]** One manual live check against a real watched item, through the new fetcher with retries off (one request, owner's OK first). 2026-12-02: the live fetch got 429 (Cloudflare, `Retry-After: 60`) about 40 min after the fixture captures, and again 90 s later, from both httpx and urllib, so it's a limit on the IP, not the client; the adapter reported `Blocked` as designed. In the browser, size S showed 60.00, no compare-at, in stock, matching the fixture result. 2026-12-03 retry (one httpx request, about a day later): still 429, so it isn't a short limit. The browser loaded the product page from the same connection, so the block may target scripted clients rather than the IP (not confirmed). Two `.json` diagnostics the same day also got 429 (`Retry-After: 60`, with Shopify-style `x-dc`/`x-request-id` headers): one with the client's headers over HTTP/1.1, one over HTTP/2 with `User-Agent: price-checker/0.1`, `Accept` and `Accept-Language`. Neither change helped. The owner then ran `curl` from the same machine with `User-Agent: price-checker/0.1 (personal use)` and `Accept: application/json` on the same `.json` URL and got 200, so the refusal depends on the client, not just the IP. 2026-12-03, after F04d: one request through the curl `Fetcher` (retries off) got 200 in 0.28 s; size S read as 60.00 CAD, no compare-at, in stock (from the `inventory-instock:s` tag), and the owner confirmed it matches the website. Done.
 
 **Interfaces**
 
@@ -242,13 +244,17 @@ class StoreAdapter(Protocol):
     store: str
     def fetch(self, item: Item) -> Observation: ...
 
-def http_client(transport=None) -> httpx.Client   # tests pass an httpx.MockTransport
-def get(client, url: str) -> Fetched              # url, body, .json(), .text(); or raises AdapterError
+class Fetcher(Protocol):                          # tracker/http.py; tests pass a fake
+    def get(self, url: str, accept: str = "application/json") -> Fetched: ...  # or AdapterError
+
+class CurlFetcher:                                # one per run
+    @classmethod
+    def for_stores(cls, stores: Mapping[str, Store]) -> CurlFetcher
 
 @dataclass
 class ShopifyAdapter:                 # satisfies StoreAdapter
     config: Store                     # from stores.yaml: name, domain, currency
-    client: httpx.Client = http_client()
+    fetcher: Fetcher
     now: Callable[[], datetime] = utc_now
 ```
 
@@ -258,7 +264,7 @@ class ShopifyAdapter:                 # satisfies StoreAdapter
 - [x] Picks the right variant by size and colour; clear error when it doesn't exist
 - [x] Each typed error has a test
 - [x] No test makes a live network call
-- [ ] One manual live check against a real watched item matches the website
+- [x] One manual live check against a real watched item matches the website
 
 **Prompt for Claude Code**
 
@@ -282,6 +288,8 @@ with no live calls.
 - Find the product in `__NEXT_DATA__` by its handle, not the first `price` in the page (the page also holds recommended products). Read `price` and `compareAtPrice` per variant; note the JSON path in a code comment.
 - If `__NEXT_DATA__` is missing or its shape changed, fall back to ld+json (`ProductGroup` → variants → offers) for price, currency and availability, and log a warning.
 - Save 3 product pages to `evals/fixtures/gymshark/`, including the Light Hold Shorts page (sale: 15.20, was 38.00).
+
+- Fetches go through `tracker/http.py` (F04d), which sends the honest `User-Agent: price-checker/0.1 (personal use)`. Not yet tested on ca.gymshark.com: the F05 live check must confirm it gets a 200 before the adapter relies on it (owner's OK first). If it's refused, don't switch to a browser User-Agent; raise it with the owner.
 
 **Out of scope:** CloudFront 403 handling beyond raising `Blocked` (F09 decides where Gymshark runs).
 
@@ -320,11 +328,10 @@ with __NEXT_DATA__ removed to exercise the fallback.
 **Scope**
 
 - `siftly run` opens a row in `runs`, loads active items, routes each to its store's adapter, records observations, and closes the run with a status.
-- Politeness from `stores.yaml`: one request per item per run, at least 5 s between requests to the same domain.
-- Before building per-item fetching, test a store-wide read for Shopify stores: `/products.json?limit=250&page=N` lists every product with variant prices and compare-at prices (confirm it has stock on Alphalete), so one run could read all watched items in 1–3 requests instead of one per item. That is kinder to rate limits (Alphalete returned 429 after a handful of per-item requests) and makes sibling-colour alerts nearly free later. If it works, the Shopify adapter gets a batch method and per-item `.js` stays the fallback.
+- Politeness from `stores.yaml`, enforced by `tracker/http.py` (F04d): all fetching goes through it; one request per item per run, `delay_seconds` plus jitter between requests to the same domain.
+- Before building per-item fetching, test a store-wide read for Shopify stores: `/products.json?limit=250&page=N` lists every product with variant prices and compare-at prices (confirm it has stock on Alphalete), so one run could read all watched items in 1–3 requests instead of one per item. That is kinder to rate limits (Alphalete returned 429 after a handful of per-item requests) and makes sibling-colour alerts nearly free later. If it works, the Shopify adapter gets a batch method and per-item `.json` stays the fallback.
 - Only domains listed in `stores.yaml` can be fetched; anything else raises before a request is made.
-- 3 retries with backoff on timeouts and 5xx errors; no retry on 403 or 404.
-- On 429 (`Blocked`), stop requesting that store for the rest of the run and honour `Retry-After`; never retry it in the same run. Alphalete's Cloudflare returned 429 after a handful of requests (F04 live check), so consider a longer `delay_seconds` for it (a `stores.yaml` change, High tier).
+- Retries (3, with backoff, timeouts and 5xx only) and 429 handling (`RateLimited`: that store is skipped for the rest of the run) already live in `tracker/http.py` (F04d). F06 records a 429 in the run but doesn't count it as a store failure, and uses `retry_after` to skip the store in later runs until it passes.
 - One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
 - `--dry-run` fetches and prints without writing to the database.
 - `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).
@@ -368,8 +375,10 @@ failure isolation, run logging and --dry-run. Mock HTTP in tests.
 **Scope**
 
 - `tracker/rules.py` with pure functions (no I/O) so they're easy to test and later reuse in evals.
-- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in).
+- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in; unknown stock, `in_stock = None`, never counts as out or in).
 - Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case).
+- **History-aware stock** (stores that tag in-stock sizes, like Alphalete's `inventory-instock:<size>`): the adapter records `in_stock = None` when a product has no such tags, because a product that sold out in every size looks the same as one that stopped being tagged. For restock logic only, if the product's earlier observations had tags and it now has none, treat it as **likely sold out** (not unknown); when the tags return, emit a `back_in_stock` candidate. The stored observation stays `None`.
+- **Store-wide sanity check:** if every product from a store loses its tags in the same run, treat that store's stock as unknown for the run and log one warning (probable tagging change), with no sold-out or restock candidates.
 - Each candidate stores old price, new price, % off, the 90-day low and the **typical price** (median over 90 days), written to `alerts` with `verified = false`.
 - **Not enough history:** a typical price needs at least 30 days of observations, and history-based checks (here and in F12) return "not enough history" until then. That outcome neither blocks nor approves an alert; it just leaves the claim unchecked and says so.
 - **Few sizes left:** flag a candidate when the item is on sale and your size is one of at most 2 sizes still in stock. Shopify only says in stock or not per size (no counts), so this is "few sizes left", not "last units". Needs the adapter to record how many sizes are in stock (a schema addition when built).
@@ -391,6 +400,7 @@ def evaluate(item: Item, new: Observation, history: list[Observation]) -> list[A
 **Acceptance criteria**
 
 - [ ] Table-driven tests cover each type and each "never" case
+- [ ] Golden/eval cases: sold out (tags gone) → restocked gives `back_in_stock`; store-wide tag loss in one run gives no stock candidates and one warning
 - [ ] % off and 90-day low are correct to the cent
 - [ ] A run with no changes creates no candidates
 - [ ] Candidates are written to `alerts` with the run ID

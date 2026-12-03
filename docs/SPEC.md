@@ -131,7 +131,7 @@ Postgres on Supabase: LangGraph checkpoints run state there, and the dashboard r
 | Table | Key columns | Purpose |
 | --- | --- | --- |
 | `items` | id, store, handle, url, title, variant_id, size, colour, target_price_cents, active, added_at, source (`file` or `app`, from F10b) | What you're watching |
-| `observations` | id, item_id, run_id, observed_at, price_cents, compare_at_cents, currency, in_stock, source_url | Append-only price history |
+| `observations` | id, item_id, run_id, observed_at, price_cents, compare_at_cents, currency, in_stock (NULL = unknown), source_url | Append-only price history |
 | `alerts` | id, item_id, run_id, created_at, type, price_cents, verified, confidence, verifier_reason, sent_at, your_label | Every candidate alert, including rejected ones; `your_label` feeds the evals |
 | `approvals` | id, kind, payload, status, requested_at, decided_at | The human-in-the-loop queue shown in the dashboard |
 | `runs` | id, started_at, finished_at, status, error, model_cost_usd, trace_url | Run health, cost and a link to its Langfuse trace |
@@ -264,5 +264,5 @@ Sources (checked 2026-12-02):
 **Still open:**
 
 - Does a GitHub Actions run get a 200 from ca.gymshark.com? If not, the Gymshark adapter runs on a schedule on your own machine. Test after setup.
-- Does Alphalete rate-limit or block automated requests? On 2026-12-02 its Cloudflare returned 429 (`Retry-After: 60`) to a home IP after a handful of requests and kept refusing for a while. Retry the F04 live check on 2026-12-03; if still blocked, Alphalete may need the same local-schedule fallback as Gymshark, and GitHub Actions' shared IPs need testing too (F09).
+- Does Alphalete rate-limit or block automated requests? On 2026-12-02 its Cloudflare returned 429 (`Retry-After: 60`) to a home IP after a handful of requests and kept refusing for a while. Python HTTP clients were still refused on 2026-12-03, but the owner's `curl` request with an honest User-Agent from the same machine got 200 (F04 step 4). GitHub Actions' shared IPs still need testing (F09).
 - Supabase free projects pause after a week with no activity; the twice-daily runs keep it awake, but check this if the scheduler is ever paused.

@@ -24,6 +24,14 @@ def test_observation_rejects_float_compare_at() -> None:
         Observation.model_validate(observation_data(compare_at_cents=38.0))
 
 
+def test_observation_stock_can_be_unknown_but_must_be_stated() -> None:
+    assert Observation.model_validate(observation_data(in_stock=None)).in_stock is None
+    data = observation_data()
+    del data["in_stock"]
+    with pytest.raises(ValidationError):
+        Observation.model_validate(data)
+
+
 def test_observation_requires_currency() -> None:
     data = observation_data()
     del data["currency"]
