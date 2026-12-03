@@ -211,6 +211,8 @@ def _without_product_field(key: str) -> dict[str, Any]:
         (_with_variant_field("price", "NaN"), "'price' is not a price"),
         (_with_variant_field("price", "sixty"), "'price' is not a price"),
         (_with_variant_field("price", None), "'price' is not a price"),
+        (_with_variant_field("price", "1e30"), "'price' is not a price"),
+        (_with_variant_field("price", "99999999999.00"), "'price' is not a price"),
         (_with_variant_field("compare_at_price", 60), "'compare_at_price' is not a price"),
         (_with_variant_field("price_currency", "USD"), "price currency is not CAD"),
     ],

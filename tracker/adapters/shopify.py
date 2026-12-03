@@ -21,7 +21,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from tracker.adapters.base import ParseError, VariantMissing
-from tracker.config import Store
+from tracker.config import MAX_TARGET_PRICE, Store
 from tracker.http import Fetcher
 from tracker.models import Item, Observation
 
@@ -143,9 +143,16 @@ def _cents(variant: dict[str, Any], key: str, url: str, optional: bool = False) 
     try:
         # str only: a JSON number would arrive as a float, which money never is.
         amount = Decimal(value) if isinstance(value, str) else None
-    except InvalidOperation:
-        amount = None
-    if amount is None or not amount.is_finite() or amount < 0 or amount != round(amount, 2):
+        # Finite, whole cents, and small enough for the database's integer column.
+        valid = (
+            amount is not None
+            and amount.is_finite()
+            and 0 <= amount <= MAX_TARGET_PRICE
+            and amount == round(amount, 2)
+        )
+    except InvalidOperation:  # e.g. "1e30": too many digits to round
+        valid = False
+    if not valid:
         raise ParseError(f"{url}: variant field {key!r} is not a price like 60.00")
     return int(amount * 100)
 
