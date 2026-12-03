@@ -454,7 +454,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 **Steps**
 
 1. **F09a (High)** `tests.yml`: the verify checks against `supabase db start`, plus the clean-install `package` job.
-2. **[setup]** Branch protection on `master` requiring the `verify` and `package` checks.
+2. **[setup]** Branch protection on `master` requiring the `verify` and `package` checks. Done: ruleset `protect-master` (PR required, 0 approvals, `verify` and `package` must pass on an up-to-date branch, no force pushes or deletion, no bypass).
 3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials.
 4. **F09b (High)** `scheduled-run.yml`: twice daily plus a manual trigger, and a failed run emails you once.
 5. **[checkpoint]** Gymshark access test over two days. If it's blocked, **F09c**: a local launchd schedule for `siftly run --store gymshark`.
@@ -464,7 +464,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 - [ ] Scheduled runs succeed for 3 days in a row
 - [ ] No secret appears in workflow logs
-- [ ] Tests workflow blocks a pull request with a failing test
+- [x] Tests workflow blocks a pull request with a failing test
 - [ ] Gymshark access result recorded in the "Still open" list in `docs/SPEC.md`
 - [ ] Phase 1 done: a real price change reached your inbox, and 7 days of history are stored
 
