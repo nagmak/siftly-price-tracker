@@ -20,6 +20,7 @@ CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
 STORES_PATH = CONFIG_DIR / "stores.yaml"
 WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
 MIN_DELAY_SECONDS = 5  # politeness floor from docs/SPEC.md
+MAX_TARGET_PRICE = Decimal("21474836.47")  # Postgres integer max, in dollars
 
 _PRODUCT_PATH = re.compile(r"^/products/(?P<handle>[a-z0-9][a-z0-9-]*)/?$")
 
@@ -45,7 +46,8 @@ class _WatchEntry(BaseModel):
     url: HttpsUrl
     size: str | None = Field(default=None, min_length=1)
     colour: str | None = Field(default=None, min_length=1)
-    target_price: Decimal | None = Field(default=None, gt=0, decimal_places=2)
+    # Upper bound: the cents value must fit the items.target_price_cents integer column.
+    target_price: Decimal | None = Field(default=None, gt=0, le=MAX_TARGET_PRICE, decimal_places=2)
 
     @field_validator("target_price", mode="before")
     @classmethod
@@ -67,8 +69,11 @@ def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
         if not isinstance(settings, dict):
             problems.append(f"{where}: expected adapter, domain, currency, delay_seconds")
             continue
+        if "name" in settings:  # the mapping key is the name; don't let it disagree
+            problems.append(f"{where}: name: not allowed, the store's key is its name")
+            continue
         try:
-            stores[str(name)] = Store.model_validate({"name": str(name), **settings})
+            stores[str(name)] = Store.model_validate({**settings, "name": str(name)})
         except ValidationError as exc:
             problems.extend(_describe(where, exc))
     _raise_if(problems)
@@ -103,11 +108,16 @@ def load_watchlist(
         if store is None:
             problems.append(f"{where}: unknown store {entry.store!r} (see {STORES_PATH.name})")
             continue
-        parts = urlsplit(entry.url)
-        if parts.hostname != store.domain:
+        try:
+            parts = urlsplit(entry.url)
+        except ValueError as exc:  # e.g. an unclosed IPv6 bracket
+            problems.append(f"{where}: url: {exc}")
+            continue
+        # Compare the whole netloc, not just the hostname, so a port or
+        # user:password@ can't ride along on an allowlisted domain.
+        if parts.netloc != store.domain:
             problems.append(
-                f"{where}: url host {parts.hostname!r} is not {entry.store}'s domain "
-                f"{store.domain!r}"
+                f"{where}: url host {parts.netloc!r} is not {entry.store}'s domain {store.domain!r}"
             )
             continue
         match = _PRODUCT_PATH.match(parts.path)

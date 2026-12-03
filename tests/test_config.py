@@ -59,7 +59,10 @@ def test_real_watchlist_is_gitignored() -> None:
 # --- watchlist parsing -----------------------------------------------------
 
 
-@pytest.mark.parametrize(("price", "cents"), [("20.00", 2000), ("19.99", 1999), ("15", 1500)])
+@pytest.mark.parametrize(
+    ("price", "cents"),
+    [("20.00", 2000), ("19.99", 1999), ("15", 1500), ("21474836.47", 2147483647)],
+)
 def test_target_price_converts_to_exact_cents(tmp_path: Path, price: str, cents: int) -> None:
     [item] = load_watchlist(
         write(tmp_path, f"- {{store: gymshark, url: {SHORTS}, target_price: {price}}}"), STORES
@@ -88,6 +91,15 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
         ("{store: gymshark, url: https://gymshark.com/products/x}", "url host 'gymshark.com'"),
         ("{store: gymshark, url: http://ca.gymshark.com/products/x}", "url: must be an https"),
         (
+            "{store: gymshark, url: 'https://ca.gymshark.com:8443/products/x'}",
+            "url host 'ca.gymshark.com:8443'",
+        ),
+        (
+            "{store: gymshark, url: 'https://u:p@ca.gymshark.com/products/x'}",
+            "url host 'u:p@ca.gymshark.com'",
+        ),
+        ("{store: gymshark, url: 'https://[::1/products/x'}", "url: Invalid IPv6 URL"),
+        (
             "{store: gymshark, url: https://ca.gymshark.com/collections/sale}",
             "url must be a product",
         ),
@@ -99,6 +111,10 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
         (
             f"{{store: gymshark, url: {SHORTS}, target_price: 19.999}}",
             "target_price: Decimal input should have no more than 2",
+        ),
+        (
+            f"{{store: gymshark, url: {SHORTS}, target_price: 21474836.48}}",
+            "target_price: Input should be less than or equal to 21474836.47",
         ),
         (
             f"{{store: gymshark, url: {SHORTS}, target_price: cheap}}",
@@ -165,6 +181,7 @@ VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_s
         ("domain: Shop.Example.CA", "domain"),
         ("domain: https://shop.example.ca", "domain"),
         ("region: ca", "region"),
+        ("name: other", "name: not allowed"),
     ],
 )
 def test_store_errors_name_file_store_and_problem(
