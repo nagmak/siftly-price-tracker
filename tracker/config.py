@@ -194,23 +194,19 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 
 
 def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict:
-    seen = set()
+    seen = []  # a list, not a set: a list key can't be hashed; construct_mapping reports it
     for key_node, _ in node.value:
         if key_node.tag == "tag:yaml.org,2002:merge":  # `<<: *anchor`; explicit keys override
             continue
         key = loader.construct_object(key_node)
-        try:
-            duplicate = key in seen
-        except TypeError:  # unhashable key: construct_mapping reports it
-            continue
-        if duplicate:
+        if key in seen:
             raise yaml.constructor.ConstructorError(
                 "while reading a mapping",
                 node.start_mark,
                 f"duplicate key {key!r}",
                 key_node.start_mark,
             )
-        seen.add(key)
+        seen.append(key)
     return loader.construct_mapping(node)
 
 
