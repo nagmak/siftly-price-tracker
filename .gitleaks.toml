@@ -1,0 +1,15 @@
+# gitleaks config: the default rules, minus folders that tools generate.
+# `gitleaks dir` scans gitignored files too, and in CI these folders hold
+# third-party code (dependencies' own test keys), not anything we wrote.
+# Never add source, config, fixture or docs paths here.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Tool-generated folders: virtualenvs, caches, build output"
+paths = [
+  '''(^|/)\.venv(\.nosync)?/''',
+  '''(^|/)\.(pytest|ruff|mypy)_cache/''',
+  '''(^|/)__pycache__/''',
+  '''(^|/)(dist|build)/''',
+]

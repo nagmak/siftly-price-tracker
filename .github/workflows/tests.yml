@@ -11,9 +11,10 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels its older run; every master commit runs to the end.
 concurrency:
   group: tests-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   verify:
@@ -49,10 +50,14 @@ jobs:
           SIFTLY_REQUIRE_DB: "1"
         run: uv run pytest
 
+      # These two run even when an earlier check failed, so one CI run reports
+      # every problem (a leaked secret isn't hidden behind a lint error).
       - name: Commit-hook checks
+        if: ${{ !cancelled() }}
         run: uv run pre-commit run --all-files --show-diff-on-failure
 
       - name: Secret scan of the working tree
+        if: ${{ !cancelled() }}
         run: uv run pre-commit run gitleaks-dir --hook-stage manual
 
   package:

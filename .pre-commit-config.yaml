@@ -10,7 +10,8 @@ repos:
     hooks:
       # Commit time: scans only what is staged.
       - id: gitleaks
-      # Verify time: scans the whole working tree (tracked + untracked, skips gitignored).
+      # Verify time: scans the whole working tree, gitignored files included;
+      # .gitleaks.toml skips tool-generated folders (.venv, caches, build output).
       # Run with: uv run pre-commit run gitleaks-dir --hook-stage manual
       - id: gitleaks
         alias: gitleaks-dir
