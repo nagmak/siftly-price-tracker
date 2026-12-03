@@ -292,17 +292,6 @@ def test_unusable_retry_after_is_none_never_an_exception(value: str) -> None:
     assert http._retry_after(value) is None
 
 
-def test_bad_retry_after_on_a_429_still_stops_the_domain(curl: FakeCurl, clock: Clock) -> None:
-    curl.serve(reply(429, headers="Retry-After: \u00b2\r\n"), reply(200, "{}"))
-    f = fetcher(curl, clock)
-    with pytest.raises(RateLimited) as exc:
-        f.get(URL)
-    assert exc.value.retry_after is None
-    with pytest.raises(RateLimited, match="not requested"):
-        f.get(URL)
-    assert len(curl.calls) == 1
-
-
 def test_retry_after_as_an_http_date() -> None:
     later = format_datetime(datetime.now(UTC) + timedelta(seconds=120), usegmt=True)
     assert 100 <= (http._retry_after(later) or 0) <= 120

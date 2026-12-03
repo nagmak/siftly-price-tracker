@@ -113,7 +113,7 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 - The schema lives only in Supabase CLI migrations: timestamped SQL files in `supabase/migrations/` (create with `supabase migration new <name>`), applied with `supabase migration up` locally and `supabase db push --remote` to the real project (without `--remote`, the CLI targets Supabase local); Supabase records them in `supabase_migrations.schema_migrations`. Every later feature that changes the schema adds a new file. Row-level security is on for every table (Supabase exposes `public` through its API); F20 adds policies. The live database holds price history that can't be recreated, so migrations only add, never drop or rewrite data, and each is High risk tier.
 - Prices as integer cents, timestamps in UTC, `observations` append-only (no update or delete in code).
 - Pydantic models in `tracker/models.py`: `Item`, `Observation`, `Alert`, `Run`.
-- `tracker/db.py` (first built as `price_history_mcp/db.py`, moved so the `tracker` package is self-contained) with plain functions for inserts and reads; connection string from the `DATABASE_URL` environment variable, kept in `.env` and loaded with `uv run --env-file .env ...` (no dotenv library). Callers commit per item or step, never once per run, so one failure can't lose a whole run (F06, F11).
+- `tracker/db.py` with plain functions for inserts and reads; connection string from the `DATABASE_URL` environment variable, kept in `.env` and loaded with `uv run --env-file .env ...` (no dotenv library). Callers commit per item or step, never once per run, so one failure can't lose a whole run (F06, F11).
 - Supabase local (Docker) for tests, so tests never touch real data (decision in SPEC).
 - `example.env` (committed) lists every variable by name, with no values.
 
@@ -219,23 +219,22 @@ F02 data-access functions. Target prices are converted to integer cents.
 **Scope**
 
 - `tracker/adapters/base.py`: the `StoreAdapter` interface every store implements.
-- `tracker/http.py` (F04d): all fetching goes through a `Fetcher`, backed by the system `curl` program (Python HTTP clients get 429 from Alphalete; curl with an honest User-Agent gets 200). It enforces the domain allowlist, the per-domain delay plus jitter, retries, and stops a store after a 429 (`RateLimited`).
+- `tracker/http.py` (F04d): all fetching goes through a `Fetcher`, backed by the system `curl` program (why: SPEC Decisions, Fetching). It enforces the domain allowlist, the per-domain delay plus jitter, retries, and stops a store after a 429 (`RateLimited`).
 - `tracker/adapters/shopify.py`: one request per item to `/products/<handle>.json` (built from the store's domain and the handle, never `item.url`), with decimal prices, compare-at prices, option names and tags. Pick the variant matching the watched size and colour (case-insensitive; `color` or `colour`). Currency comes from `stores.yaml`; a different `price_currency` is a `ParseError`.
 - Stock comes from `inventory-instock:<size>` tags (a size not tagged is sold out). With no such tags, or options beyond Size, the price is recorded with `in_stock = None` (unknown) and a warning; never a second request. A test checks the tags agree with `.js`'s `available` for every size in the saved fixtures.
 - `compare_at_cents` is set only when the compare-at price is above the price (Alphalete repeats the price as compare-at when nothing is on sale), so it means "shown as a sale".
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403), `RateLimited` (429, a `Blocked` carrying Retry-After), `Unavailable` (5xx, timeout, connection error: the only one retried), `VariantMissing`, `ParseError` (price unreadable, wrong shape, not JSON, or over the 5 MB body cap). Bad or non-allowlisted URLs raise a plain, non-retryable `AdapterError`; error messages never include text the store sent.
-- Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
-- Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`.
+- Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale `.json` copy (price fields only). Replace it with a real capture at the next sale.
 
 **Out of scope:** counting 429s toward store health (F06), other Shopify stores (config only, later).
 
 **Steps**
 
-1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` streams the body with a 5 MB cap and maps failures to the typed errors).
-2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
+1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and a first HTTP client (httpx; replaced by `tracker/http.py` in F04d).
+2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale `.json` synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
 4. **F04d** `tracker/http.py`: the curl-based `Fetcher` (honest headers, allowlist, delay + jitter, retries, `RateLimited`, a log line per request); `ShopifyAdapter` reads `.json` with stock from tags; `in_stock` nullable (High: migration); httpx removed; Alphalete `delay_seconds: 15` (High).
-5. **[setup]** One manual live check against a real watched item, through the new fetcher with retries off (one request, owner's OK first). 2026-12-02: the live fetch got 429 (Cloudflare, `Retry-After: 60`) about 40 min after the fixture captures, and again 90 s later, from both httpx and urllib, so it's a limit on the IP, not the client; the adapter reported `Blocked` as designed. In the browser, size S showed 60.00, no compare-at, in stock, matching the fixture result. 2026-12-03 retry (one httpx request, about a day later): still 429, so it isn't a short limit. The browser loaded the product page from the same connection, so the block may target scripted clients rather than the IP (not confirmed). Two `.json` diagnostics the same day also got 429 (`Retry-After: 60`, with Shopify-style `x-dc`/`x-request-id` headers): one with the client's headers over HTTP/1.1, one over HTTP/2 with `User-Agent: price-checker/0.1`, `Accept` and `Accept-Language`. Neither change helped. The owner then ran `curl` from the same machine with `User-Agent: price-checker/0.1 (personal use)` and `Accept: application/json` on the same `.json` URL and got 200, so the refusal depends on the client, not just the IP. 2026-12-03, after F04d: one request through the curl `Fetcher` (retries off) got 200 in 0.28 s; size S read as 60.00 CAD, no compare-at, in stock (from the `inventory-instock:s` tag), and the owner confirmed it matches the website. Done.
+5. **[setup]** One manual live check against a real watched item, through the fetcher with retries off (one request, owner's OK first). Python clients (httpx, urllib) kept getting 429 on 2026-12-02 and 12-03 while curl from the same machine got 200, which led to F04d (SPEC Decisions, Fetching). Done 2026-12-03: one request through the curl `Fetcher` got 200 in 0.28 s; size S read as 60.00 CAD, no compare-at, in stock (`inventory-instock:s` tag), matching the website.
 
 **Interfaces**
 
@@ -255,7 +254,7 @@ class CurlFetcher:                                # one per run
 class ShopifyAdapter:                 # satisfies StoreAdapter
     config: Store                     # from stores.yaml: name, domain, currency
     fetcher: Fetcher
-    now: Callable[[], datetime] = utc_now
+    now: Callable[[], datetime]       # defaults to the current UTC time
 ```
 
 **Acceptance criteria**
@@ -284,11 +283,10 @@ with no live calls.
 **Scope**
 
 - `tracker/adapters/gymshark.py` implementing `StoreAdapter`.
-- Fetch the product page with a full browser user agent; Gymshark's `.json` feed returns 403, so don't use it.
+- Fetch the HTML product page (`accept="text/html"`); Gymshark's `.json` feed returns 403, so don't use it.
 - Find the product in `__NEXT_DATA__` by its handle, not the first `price` in the page (the page also holds recommended products). Read `price` and `compareAtPrice` per variant; note the JSON path in a code comment.
 - If `__NEXT_DATA__` is missing or its shape changed, fall back to ld+json (`ProductGroup` → variants → offers) for price, currency and availability, and log a warning.
-- Save 3 product pages to `evals/fixtures/gymshark/`, including the Light Hold Shorts page (sale: 15.20, was 38.00).
-
+- Save 3 product pages to `evals/fixtures/gymshark/`, including the Light Hold Shorts page (sale: 15.20, was 38.00). Capture them with the same honest User-Agent as `tracker/http.py`, never a browser one.
 - Fetches go through `tracker/http.py` (F04d), which sends the honest `User-Agent: price-checker/0.1 (personal use)`. Not yet tested on ca.gymshark.com: the F05 live check must confirm it gets a 200 before the adapter relies on it (owner's OK first). If it's refused, don't switch to a browser User-Agent; raise it with the owner.
 
 **Out of scope:** CloudFront 403 handling beyond raising `Blocked` (F09 decides where Gymshark runs).
@@ -328,10 +326,9 @@ with __NEXT_DATA__ removed to exercise the fallback.
 **Scope**
 
 - `siftly run` opens a row in `runs`, loads active items, routes each to its store's adapter, records observations, and closes the run with a status.
-- Politeness from `stores.yaml`, enforced by `tracker/http.py` (F04d): all fetching goes through it; one request per item per run, `delay_seconds` plus jitter between requests to the same domain.
+- The fetch layer already exists (`tracker/http.py`, F04d): domain allowlist, `delay_seconds` plus jitter per domain, retries with backoff (timeouts and 5xx only), and 429 handling (`RateLimited`: that store is skipped for the rest of the run). `siftly run` builds one `CurlFetcher.for_stores(...)` per run and passes it to every adapter.
 - Before building per-item fetching, test a store-wide read for Shopify stores: `/products.json?limit=250&page=N` lists every product with variant prices and compare-at prices (confirm it has stock on Alphalete), so one run could read all watched items in 1–3 requests instead of one per item. That is kinder to rate limits (Alphalete returned 429 after a handful of per-item requests) and makes sibling-colour alerts nearly free later. If it works, the Shopify adapter gets a batch method and per-item `.json` stays the fallback.
-- Only domains listed in `stores.yaml` can be fetched; anything else raises before a request is made.
-- Retries (3, with backoff, timeouts and 5xx only) and 429 handling (`RateLimited`: that store is skipped for the rest of the run) already live in `tracker/http.py` (F04d). F06 records a 429 in the run but doesn't count it as a store failure, and uses `retry_after` to skip the store in later runs until it passes.
+- F06 records a 429 in the run but doesn't count it as a store failure, and uses `retry_after` to skip the store in later runs until it passes.
 - One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
 - `--dry-run` fetches and prints without writing to the database.
 - `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).
@@ -340,9 +337,8 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 **Steps**
 
-1. **F06a** Fetch layer: domain allowlist, per-domain delay and retries with backoff, tested with mocked HTTP and mocked time.
-2. **F06b** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store.
-3. **F06c (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row.
+1. **F06a** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store.
+2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row.
 
 **Interfaces**
 
@@ -353,17 +349,18 @@ uv run siftly run [--dry-run] [--store gymshark]
 **Acceptance criteria**
 
 - [ ] A full run records one observation per active item
-- [ ] A fake domain in the watchlist is refused without a network call
-- [ ] Retry and no-retry cases tested with mocked responses
+- [ ] A fake domain in the watchlist is refused without a network call (covered since F04d: `tests/test_config.py`, `tests/test_http.py`)
+- [ ] Retry and no-retry cases tested with mocked responses (covered since F04d: `tests/test_http.py`)
 - [ ] A failing store is recorded in `runs` while others still succeed
-- [ ] Per-domain delay verified in a test (time mocked)
+- [ ] Per-domain delay verified in a test, time mocked (covered since F04d: `tests/test_http.py`)
 
 **Prompt for Claude Code**
 
 ```
-Read docs/FEATURES.md (F06). Build F06 only: the `siftly run` command in
-tracker/run.py with the domain allowlist, per-domain delay, retries, per-store
-failure isolation, run logging and --dry-run. Mock HTTP in tests.
+Read docs/FEATURES.md (F06). Build the next unfinished F06 step only: the
+`siftly run` command in tracker/run.py using the existing tracker/http.py fetcher,
+with per-store failure isolation, run logging, --dry-run and --store. Tests use a
+fake Fetcher, never the network.
 ```
 
 ## F07 · Drop rules and alert candidates

@@ -47,6 +47,7 @@ siftly-price-tracker/
 │   ├── config.py                # loads and validates stores.yaml and the watchlist
 │   ├── models.py                # Pydantic records: Item, Observation, Alert, Run
 │   ├── db.py                    # data-access functions (Postgres); the only SQL outside migrations
+│   ├── http.py                  # all store fetching: curl, domain allowlist, delays, retries
 │   ├── watchlist.py             # `siftly watchlist sync`
 │   ├── harness/
 │   │   ├── graph.py             # LangGraph: plan → fetch → analyze → verify → approve → alert
@@ -256,6 +257,7 @@ Sources (checked 2026-12-02):
 | Schema changes | Supabase CLI migrations in `supabase/migrations/` (chosen over a hand-written runner: standard, tested, less code), add-only; never drop or rewrite price history. RLS on for every table |
 | MCP server folder | `price_history_mcp/`, not `mcp/`: a local `mcp` package would shadow the official `mcp` SDK that the server imports |
 | Data access | `tracker/db.py`, in the installable `tracker` package. The CLI, the harness and the MCP server all call it; `tracker/` never imports from outside itself, so an installed copy works without the repo |
+| Fetching | The system `curl` program, only through `tracker/http.py`, with the honest User-Agent `price-checker/0.1 (personal use)`. On 2026-12-02 and 12-03 Alphalete answered Python HTTP clients (httpx, urllib) with 429 while curl from the same machine got 200, so the client matters, not just the IP. Never imitate a browser or spoof a TLS fingerprint |
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |
 
@@ -264,5 +266,5 @@ Sources (checked 2026-12-02):
 **Still open:**
 
 - Does a GitHub Actions run get a 200 from ca.gymshark.com? If not, the Gymshark adapter runs on a schedule on your own machine. Test after setup.
-- Does Alphalete rate-limit or block automated requests? On 2026-12-02 its Cloudflare returned 429 (`Retry-After: 60`) to a home IP after a handful of requests and kept refusing for a while. Python HTTP clients were still refused on 2026-12-03, but the owner's `curl` request with an honest User-Agent from the same machine got 200 (F04 step 4). GitHub Actions' shared IPs still need testing (F09).
+- Does Alphalete answer the curl fetcher from GitHub Actions' shared IPs (and Actions' curl build)? It does from the owner's machine (Decisions, Fetching). Test in F09.
 - Supabase free projects pause after a week with no activity; the twice-daily runs keep it awake, but check this if the scheduler is ever paused.
