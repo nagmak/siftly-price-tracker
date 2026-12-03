@@ -121,7 +121,8 @@ def load_watchlist(
             )
             continue
         # Shopify handles are case-insensitive; pasted links can keep capitals.
-        match = _PRODUCT_PATH.match(parts.path.lower())
+        # ASCII only, so a lookalike such as the Kelvin sign can't lowercase to "k".
+        match = parts.path.isascii() and _PRODUCT_PATH.match(parts.path.lower())
         if not match or parts.query or parts.fragment:
             problems.append(f"{where}: url must be a product page like /products/<handle>")
             continue

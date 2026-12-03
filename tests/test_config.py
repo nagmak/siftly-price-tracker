@@ -105,6 +105,10 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
         ),
         (f"{{store: gymshark, url: '{SHORTS}?variant=1'}}", "url must be a product"),
         (
+            "{store: gymshark, url: https://ca.gymshark.com/products/\u212a}",
+            "url must be a product",
+        ),
+        (
             f"{{store: gymshark, url: {SHORTS}, target_price: -1}}",
             "target_price: Input should be greater than 0",
         ),
