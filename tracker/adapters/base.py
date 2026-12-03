@@ -38,6 +38,14 @@ class Blocked(AdapterError):
     """403 or 429: the store refused us. Retrying now won't help."""
 
 
+class RateLimited(Blocked):
+    """429: the store asked us to slow down. Stop requesting it for the rest of the run."""
+
+    def __init__(self, message: str, retry_after: int | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after  # seconds, parsed by us; None if not sent or unusable
+
+
 class Unavailable(AdapterError):
     """5xx, a timeout, a connection error or a broken body: temporary, so F06 retries it."""
 
