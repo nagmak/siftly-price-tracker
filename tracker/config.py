@@ -23,8 +23,9 @@ WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
 MIN_DELAY_SECONDS = 5  # politeness floor from docs/SPEC.md
 MAX_TARGET_PRICE = Decimal("21474836.47")  # Postgres integer max, in dollars
 
-_STORE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
-_PRODUCT_PATH = re.compile(r"^/products/(?P<handle>[a-z0-9][a-z0-9-]*)/?$")
+# Used with fullmatch: in Python, "$" also matches before a trailing newline.
+_STORE_NAME = re.compile(r"[a-z0-9][a-z0-9_-]*")
+_PRODUCT_PATH = re.compile(r"/products/(?P<handle>[a-z0-9][a-z0-9-]*)/?")
 
 
 class ConfigError(ValueError):
@@ -59,6 +60,20 @@ class _WatchEntry(BaseModel):
             raise ValueError("must be a price like 20.00")
         return Decimal(str(value)) if isinstance(value, float | int) else value
 
+    @field_validator("size", "colour", mode="before")
+    @classmethod
+    def _as_text(cls, value: Any) -> Any:
+        # YAML reads size: 32 as an int and colour: no as False.
+        if isinstance(value, bool):
+            raise ValueError("must be text; quote words like 'no' or 'on'")
+        return str(value) if isinstance(value, int | float) else value
+
+    @field_validator("size", "colour")
+    @classmethod
+    def _casefold(cls, value: str | None) -> str | None:
+        # Stored folded so the items unique key also treats "S" and "s" as one variant.
+        return None if value is None else value.casefold()
+
 
 def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
     data = _read_yaml(path)
@@ -72,7 +87,7 @@ def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
             problems.append(f"{where}: expected adapter, domain, currency, delay_seconds")
             continue
         # YAML turns bare on/yes/no into booleans and 123 into an int; never str() them.
-        if not isinstance(name, str) or not _STORE_NAME.match(name):
+        if not isinstance(name, str) or not _STORE_NAME.fullmatch(name):
             problems.append(
                 f"{where}: name: must be lowercase letters, digits, - or _ "
                 "(quote words like 'on' or 'yes')"
@@ -93,6 +108,7 @@ def load_watchlist(
     path: Path = WATCHLIST_PATH, stores: dict[str, Store] | None = None
 ) -> list[Item]:
     """Validate the watchlist against the stores and return one Item per entry."""
+    hint = f" (see {STORES_PATH.name})" if stores is None else ""
     stores = load_stores() if stores is None else stores
     data = _read_yaml(path, hint="copy config/watchlist.example.yaml to start")
     if data is None:  # empty or fully commented out: watch nothing
@@ -116,7 +132,7 @@ def load_watchlist(
 
         store = stores.get(entry.store)
         if store is None:
-            problems.append(f"{where}: unknown store {entry.store!r} (see {STORES_PATH.name})")
+            problems.append(f"{where}: unknown store {entry.store!r}{hint}")
             continue
         try:
             parts = urlsplit(entry.url)
@@ -124,21 +140,22 @@ def load_watchlist(
             problems.append(f"{where}: url: {exc}")
             continue
         # Compare the whole netloc, not just the hostname, so a port or
-        # user:password@ can't ride along on an allowlisted domain.
-        if parts.netloc != store.domain:
+        # user:password@ can't ride along on an allowlisted domain. Hosts are
+        # case-insensitive; ASCII only, as for the path below.
+        netloc = parts.netloc.lower() if parts.netloc.isascii() else parts.netloc
+        if netloc != store.domain:
             problems.append(
                 f"{where}: url host {parts.netloc!r} is not {entry.store}'s domain {store.domain!r}"
             )
             continue
         # Shopify handles are case-insensitive; pasted links can keep capitals.
         # ASCII only, so a lookalike such as the Kelvin sign can't lowercase to "k".
-        match = parts.path.isascii() and _PRODUCT_PATH.match(parts.path.lower())
+        match = parts.path.isascii() and _PRODUCT_PATH.fullmatch(parts.path.lower())
         if not match or parts.query or parts.fragment:
             problems.append(f"{where}: url must be a product page like /products/<handle>")
             continue
 
-        # Case-insensitive, so "S" and "s" can't become two rows for one variant.
-        key = (entry.store, match["handle"], _fold(entry.size), _fold(entry.colour))
+        key = (entry.store, match["handle"], entry.size, entry.colour)
         if key in seen:
             problems.append(f"{where}: same product and variant as item {seen[key]}")
             continue
@@ -179,6 +196,8 @@ class _UniqueKeyLoader(yaml.SafeLoader):
 def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict:
     seen = set()
     for key_node, _ in node.value:
+        if key_node.tag == "tag:yaml.org,2002:merge":  # `<<: *anchor`; explicit keys override
+            continue
         key = loader.construct_object(key_node)
         try:
             duplicate = key in seen
@@ -210,10 +229,6 @@ def _item_label(raw: Any) -> str:
     if isinstance(url, str) and url.isprintable() and len(url) <= 200:
         return url
     return "url not shown"
-
-
-def _fold(value: str | None) -> str | None:
-    return None if value is None else value.casefold()
 
 
 def _describe(where: str, exc: ValidationError) -> list[str]:

@@ -50,7 +50,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 
 ## Conventions
 - Type hints on all public functions. Prices are integer cents (`tracker.models.Cents`), never floats, always with an explicit currency.
-- Watchlist variant fields (size, colour) are stored trimmed and compared case-insensitively.
+- Watchlist variant fields (size, colour) are stored as trimmed, casefolded text (`S` -> `s`), so the `items` unique key treats them case-insensitively. Match store variants against them case-insensitively too.
 - One branch per feature step, named `<step-id>-<what-it-does>` in lowercase kebab-case, e.g. `f02a-pydantic-data-models`, `f02c-initial-schema-and-db-access`. Check the current branch before every commit and push.
 - Every new behaviour gets a test. Network and secrets rules for tests are in `security.md`.
 - Keep diffs small; remove anything the task didn't need before committing.
