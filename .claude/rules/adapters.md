@@ -1,6 +1,8 @@
 ---
 paths:
   - "tracker/adapters/**"
+  - "tracker/http.py"
+  - "tests/test_http.py"
   - "tests/**/test_*adapter*.py"
   - "evals/fixtures/**"
 ---
