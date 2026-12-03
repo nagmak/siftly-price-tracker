@@ -67,13 +67,31 @@ def upsert_item(conn: psycopg.Connection[Any], item: Item) -> int:
 
 
 def list_active_items(conn: psycopg.Connection[Any]) -> list[Item]:
+    return _select_items(conn, include_inactive=False)
+
+
+def list_items(conn: psycopg.Connection[Any]) -> list[Item]:
+    """Every item, active or not (watchlist sync needs both)."""
+    return _select_items(conn, include_inactive=True)
+
+
+def _select_items(conn: psycopg.Connection[Any], include_inactive: bool) -> list[Item]:
     with conn.cursor(row_factory=dict_row) as cur:
         rows = cur.execute(
             "SELECT id, store, handle, url, title, variant_id, size, colour,"
             " target_price_cents, active, added_at"
-            " FROM items WHERE active ORDER BY id"
+            " FROM items WHERE active OR %s ORDER BY id",
+            (include_inactive,),
         ).fetchall()
     return [Item.model_validate(row) for row in rows]
+
+
+def deactivate_items(conn: psycopg.Connection[Any], item_ids: list[int]) -> int:
+    """Mark items inactive (never delete: their history stays). Returns rows changed."""
+    if not item_ids:
+        return 0
+    cur = conn.execute("UPDATE items SET active = false WHERE id = ANY(%s) AND active", (item_ids,))
+    return cur.rowcount
 
 
 def record_observation(conn: psycopg.Connection[Any], obs: Observation) -> int:
