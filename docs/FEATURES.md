@@ -219,8 +219,9 @@ F02 data-access functions. Target prices are converted to integer cents.
 **Scope**
 
 - `tracker/adapters/base.py`: the `StoreAdapter` interface every store implements.
-- `tracker/adapters/shopify.py`: fetch `/products/<handle>.json` with a plain `Mozilla/5.0` user agent, pick the variant matching the watched size and colour, convert prices (strings like `"44.00"`) to cents.
-- Stock from the variant's availability field; if the `.json` lacks it, fall back to the `.js` endpoint, whose prices are already in cents.
+- `tracker/adapters/shopify.py`: one request per item to `/products/<handle>.js` (built from the store's domain and the handle, never `item.url`), which has prices in cents, compare-at prices, option names and per-variant stock. Pick the variant matching the watched size and colour (case-insensitive; `color` or `colour`). Currency comes from `stores.yaml`.
+- Why `.js`, not `.json`: Alphalete's `.json` has no stock field, so it would need a second request, breaking the one-request-per-product rule. A test checks the saved `.json` and `.js` agree on every price and that `.json`'s currency matches the config.
+- `compare_at_cents` is set only when the compare-at price is above the price (Alphalete repeats the price as compare-at when nothing is on sale), so it means "shown as a sale".
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403, 429), `Unavailable` (5xx, timeout, connection or body error: the only one F06 retries), `VariantMissing`, `ParseError` (wrong shape, not JSON, or over the 5 MB body cap). Bad URLs raise a plain, non-retryable `AdapterError`; no `httpx` exception escapes, and error messages never include text the store sent.
 - Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
 - Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`; the `.json` has no stock field, so stock always comes from `.js`.
@@ -244,15 +245,19 @@ class StoreAdapter(Protocol):
 def http_client(transport=None) -> httpx.Client   # tests pass an httpx.MockTransport
 def get(client, url: str) -> Fetched              # url, body, .json(), .text(); or raises AdapterError
 
-class ShopifyAdapter(StoreAdapter): ...
+@dataclass
+class ShopifyAdapter:                 # satisfies StoreAdapter
+    config: Store                     # from stores.yaml: name, domain, currency
+    client: httpx.Client = http_client()
+    now: Callable[[], datetime] = utc_now
 ```
 
 **Acceptance criteria**
 
-- [ ] Returns correct cents, compare-at and currency for the full-price, sold-out and on-sale fixtures (on-sale is synthetic until a real sale is captured)
-- [ ] Picks the right variant by size and colour; clear error when it doesn't exist
-- [ ] Each typed error has a test
-- [ ] No test makes a live network call
+- [x] Returns correct cents, compare-at and currency for the full-price, sold-out and on-sale fixtures (on-sale is synthetic until a real sale is captured)
+- [x] Picks the right variant by size and colour; clear error when it doesn't exist
+- [x] Each typed error has a test
+- [x] No test makes a live network call
 - [ ] One manual live check against a real watched item matches the website
 
 **Prompt for Claude Code**
