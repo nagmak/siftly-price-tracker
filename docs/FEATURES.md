@@ -195,11 +195,11 @@ uv run siftly watchlist sync
 
 **Acceptance criteria**
 
-- [ ] Both stores configured; example watchlist committed, real one gitignored
-- [ ] Validation errors name the file, the item and the problem
-- [ ] Sync is idempotent: running it twice changes nothing
-- [ ] Removing an item marks it inactive, history kept
-- [ ] Tests cover valid files, each validation error, and sync
+- [x] Both stores configured; example watchlist committed, real one gitignored
+- [x] Validation errors name the file, the item and the problem
+- [x] Sync is idempotent: running it twice changes nothing
+- [x] Removing an item marks it inactive, history kept
+- [x] Tests cover valid files, each validation error, and sync
 
 **Prompt for Claude Code**
 

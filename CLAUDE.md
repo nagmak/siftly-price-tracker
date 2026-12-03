@@ -16,6 +16,7 @@ Personal price tracker for Gymshark and Alphalete that alerts only on real sales
 ```bash
 uv sync                                          # install everything
 uv run siftly --version                          # CLI entry point
+uv run --env-file .env siftly watchlist sync     # copy config/watchlist.yaml into the real database
 supabase start                                   # local Supabase for tests (Docker Desktop must be running)
 supabase stop                                    # stop it when done (data is kept)
 supabase migration new <name>                    # new schema change in supabase/migrations/ (High tier, add-only)
