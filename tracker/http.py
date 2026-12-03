@@ -84,7 +84,7 @@ class Fetched:
     def json(self) -> Any:
         try:
             return json.loads(self.body)
-        except ValueError as exc:  # also covers bad UTF-8
+        except (ValueError, RecursionError) as exc:  # bad UTF-8, or nesting too deep
             raise ParseError(f"{self.url}: response is not valid JSON") from exc
 
     def text(self) -> str:
@@ -289,18 +289,20 @@ def _parse_headers(raw: bytes, url: str) -> tuple[int, dict[str, str]]:
 
 def _retry_after(value: str | None) -> int | None:
     """Retry-After as whole seconds (number or HTTP date), clamped; None if absent or unusable."""
+    # Store-controlled text: any parse failure means "unusable", never an exception
+    # (str.isdigit() accepts "²", which int() rejects; int() also caps digit count).
     if not value:
         return None
-    if value.isdigit():
-        seconds = int(value)
-    else:
-        try:
+    try:
+        if re.fullmatch(r"[0-9]{1,10}", value):
+            seconds = int(value)
+        else:
             when = parsedate_to_datetime(value)
-        except (TypeError, ValueError):
-            return None
-        if when.tzinfo is None:
-            return None
-        seconds = int((when - datetime.now(UTC)).total_seconds())
+            if when.tzinfo is None:
+                return None
+            seconds = int((when - datetime.now(UTC)).total_seconds())
+    except (TypeError, ValueError, OverflowError):
+        return None
     return max(0, min(seconds, MAX_RETRY_AFTER_SECONDS))
 
 

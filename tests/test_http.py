@@ -287,6 +287,22 @@ def test_429_raises_rate_limited_once_and_stops_that_domain(
     assert len(curl.calls) == 2
 
 
+@pytest.mark.parametrize("value", ["²", "1²", "9" * 5000, "Fri, 99 Dec 9999 99:99:99 GMT"])
+def test_unusable_retry_after_is_none_never_an_exception(value: str) -> None:
+    assert http._retry_after(value) is None
+
+
+def test_bad_retry_after_on_a_429_still_stops_the_domain(curl: FakeCurl, clock: Clock) -> None:
+    curl.serve(reply(429, headers="Retry-After: \u00b2\r\n"), reply(200, "{}"))
+    f = fetcher(curl, clock)
+    with pytest.raises(RateLimited) as exc:
+        f.get(URL)
+    assert exc.value.retry_after is None
+    with pytest.raises(RateLimited, match="not requested"):
+        f.get(URL)
+    assert len(curl.calls) == 1
+
+
 def test_retry_after_as_an_http_date() -> None:
     later = format_datetime(datetime.now(UTC) + timedelta(seconds=120), usegmt=True)
     assert 100 <= (http._retry_after(later) or 0) <= 120
@@ -313,7 +329,10 @@ def test_body_over_the_cap_is_refused(
         fetcher(curl, clock).get(URL)
 
 
-@pytest.mark.parametrize(("body", "read"), [(b"<html>", Fetched.json), (b"\xff\xfe", Fetched.text)])
+@pytest.mark.parametrize(
+    ("body", "read"),
+    [(b"<html>", Fetched.json), (b"[" * 200_000, Fetched.json), (b"\xff\xfe", Fetched.text)],
+)
 def test_unreadable_body_is_a_parse_error(body: bytes, read: Any) -> None:
     with pytest.raises(ParseError, match=URL):
         read(Fetched(url=URL, body=body))
