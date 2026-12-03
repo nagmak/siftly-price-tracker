@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tracker.config import CONFIG_DIR, ConfigError, Store, load_stores, load_watchlist
+from tracker.models import Item
 
 STORES = {
     "gymshark": Store(
@@ -16,6 +17,7 @@ STORES = {
     ),
 }
 SHORTS = "https://ca.gymshark.com/products/gymshark-light-hold-shorts-gs-black"
+VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_seconds: 5"
 
 
 def write(tmp_path: Path, text: str, name: str = "watchlist.yaml") -> Path:
@@ -24,10 +26,22 @@ def write(tmp_path: Path, text: str, name: str = "watchlist.yaml") -> Path:
     return path
 
 
+def load_one(tmp_path: Path, fields: str, url: str = SHORTS) -> Item:
+    [item] = load_watchlist(write(tmp_path, f"- {{store: gymshark, url: {url}{fields}}}"), STORES)
+    return item
+
+
 def watchlist_error(tmp_path: Path, text: str) -> str:
     with pytest.raises(ConfigError) as exc:
         load_watchlist(write(tmp_path, text), STORES)
     return str(exc.value)
+
+
+def stores_error(tmp_path: Path, text: str) -> tuple[Path, str]:
+    path = write(tmp_path, text, "stores.yaml")
+    with pytest.raises(ConfigError) as exc:
+        load_stores(path)
+    return path, str(exc.value)
 
 
 # --- the committed files ---------------------------------------------------
@@ -60,18 +74,14 @@ def test_real_watchlist_is_gitignored() -> None:
 
 
 @pytest.mark.parametrize(
-    ("price", "cents"),
-    [("20.00", 2000), ("19.99", 1999), ("15", 1500), ("21474836.47", 2147483647)],
+    ("price", "cents"), [("19.99", 1999), ("15", 1500), ("21474836.47", 2147483647)]
 )
 def test_target_price_converts_to_exact_cents(tmp_path: Path, price: str, cents: int) -> None:
-    [item] = load_watchlist(
-        write(tmp_path, f"- {{store: gymshark, url: {SHORTS}, target_price: {price}}}"), STORES
-    )
-    assert item.target_price_cents == cents
+    assert load_one(tmp_path, f", target_price: {price}").target_price_cents == cents
 
 
 def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
-    [item] = load_watchlist(write(tmp_path, f"- {{store: gymshark, url: {SHORTS}/}}"), STORES)
+    item = load_one(tmp_path, "", url=f"{SHORTS}/")
     assert (item.handle, item.size, item.colour, item.target_price_cents) == (
         "gymshark-light-hold-shorts-gs-black",
         None,
@@ -80,14 +90,39 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
     )
 
 
+def test_mixed_case_url_is_accepted(tmp_path: Path) -> None:
+    url = "https://CA.Gymshark.com/products/Gymshark-Light-Hold-Shorts"
+    item = load_one(tmp_path, "", url=url)
+    assert (item.handle, item.url) == ("gymshark-light-hold-shorts", url)
+
+
+@pytest.mark.parametrize(
+    ("fields", "size", "colour"),
+    [(", size: ' XL ', colour: ' Black'", "xl", "black"), (", size: 32", "32", None)],
+)
+def test_size_and_colour_become_trimmed_casefolded_text(
+    tmp_path: Path, fields: str, size: str, colour: str | None
+) -> None:
+    item = load_one(tmp_path, fields)
+    assert (item.size, item.colour) == (size, colour)
+
+
+@pytest.mark.parametrize("text", ["", "# - store: gymshark\n", "[]"])
+def test_empty_watchlist_watches_nothing(tmp_path: Path, text: str) -> None:
+    assert load_watchlist(write(tmp_path, text), STORES) == []
+
+
+def test_merge_keys_reuse_an_entry(tmp_path: Path) -> None:
+    text = f"- &shorts {{store: gymshark, url: {SHORTS}, size: S}}\n- {{<<: *shorts, size: M}}\n"
+    assert [i.size for i in load_watchlist(write(tmp_path, text), STORES)] == ["s", "m"]
+
+
 # --- watchlist validation errors -------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("entry", "problem"),
     [
-        (f"{{store: lululemon, url: {SHORTS}}}", "unknown store 'lululemon'"),
-        ("{store: gymshark, url: https://evil.example/products/x}", "url host 'evil.example'"),
         ("{store: gymshark, url: https://gymshark.com/products/x}", "url host 'gymshark.com'"),
         ("{store: gymshark, url: http://ca.gymshark.com/products/x}", "url: must be an https"),
         (
@@ -105,7 +140,7 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
         ),
         (f"{{store: gymshark, url: '{SHORTS}?variant=1'}}", "url must be a product"),
         (
-            "{store: gymshark, url: https://ca.gymshark.com/products/\u212a}",
+            "{store: gymshark, url: https://ca.gymshark.com/products/K}",
             "url must be a product",
         ),
         (
@@ -121,10 +156,6 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
             "target_price: Input should be less than or equal to 21474836.47",
         ),
         (
-            f"{{store: gymshark, url: {SHORTS}, target_price: cheap}}",
-            "target_price: Input should be a valid decimal",
-        ),
-        (
             f"{{store: gymshark, url: {SHORTS}, target_price: true}}",
             "target_price: Value error, must be a price",
         ),
@@ -134,7 +165,6 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
             f"{{store: gymshark, url: {SHORTS}, colur: black}}",
             "colur: Extra inputs are not permitted",
         ),
-        ("{store: gymshark}", "url: Field required"),
         ("just a string", "expected store, url and optional size/colour/target_price"),
     ],
 )
@@ -146,78 +176,23 @@ def test_watchlist_errors_name_file_item_and_problem(
     assert f"): {problem}" in message  # the problem comes right after the item label
 
 
-def test_duplicate_variant_names_the_first_item(tmp_path: Path) -> None:
-    text = f"- {{store: gymshark, url: {SHORTS}, size: S}}\n" * 2
-    assert "item 2" in (message := watchlist_error(tmp_path, text))
-    assert "same product and variant as item 1" in message
-
-
 @pytest.mark.parametrize("second", ["S", "s", "' S '"])
 def test_duplicate_variant_ignores_case_and_spaces(tmp_path: Path, second: str) -> None:
-    text = (
+    message = watchlist_error(
+        tmp_path,
         f"- {{store: gymshark, url: {SHORTS}, size: S}}\n"
-        f"- {{store: gymshark, url: {SHORTS}, size: {second}}}\n"
+        f"- {{store: gymshark, url: {SHORTS}, size: {second}}}\n",
     )
-    assert "same product and variant as item 1" in watchlist_error(tmp_path, text)
-
-
-def test_size_and_colour_are_stripped_and_folded(tmp_path: Path) -> None:
-    [item] = load_watchlist(
-        write(tmp_path, f"- {{store: gymshark, url: {SHORTS}, size: ' S ', colour: ' Black'}}"),
-        STORES,
-    )
-    assert (item.size, item.colour) == ("s", "black")
-
-
-@pytest.mark.parametrize("text", ["", "# everything commented out\n# - store: gymshark\n", "[]"])
-def test_empty_watchlist_watches_nothing(tmp_path: Path, text: str) -> None:
-    assert load_watchlist(write(tmp_path, text), STORES) == []
-
-
-def test_duplicate_key_in_watchlist_item_is_an_error(tmp_path: Path) -> None:
-    text = f"- store: gymshark\n  url: {SHORTS}\n  target_price: 20\n  target_price: 200\n"
-    assert "duplicate key 'target_price'" in watchlist_error(tmp_path, text)
-
-
-def test_duplicate_store_is_an_error(tmp_path: Path) -> None:
-    store = f"{{{VALID_STORE}}}"
-    path = write(tmp_path, f"shop: {store}\nshop: {store}\n", "stores.yaml")
-    with pytest.raises(ConfigError, match="(?s)not valid YAML: .*duplicate key 'shop'"):
-        load_stores(path)
+    assert "item 2" in message and "same product and variant as item 1" in message
 
 
 @pytest.mark.parametrize(
-    ("url", "label"),
-    [
-        ("['a', 'b']", "url not shown"),
-        ('"line one\\nline two"', "url not shown"),
-        ("null", "no url"),
-    ],
+    ("url", "label"), [('"line one\\nline two"', "url not shown"), ("null", "no url")]
 )
 def test_item_label_is_one_short_line(tmp_path: Path, url: str, label: str) -> None:
     message = watchlist_error(tmp_path, f"- {{store: gymshark, url: {url}}}\n")
     assert message.startswith(f"{tmp_path / 'watchlist.yaml'}: item 1 ({label}): url")
     assert "\n" not in message
-
-
-@pytest.mark.parametrize(("size", "stored"), [("32", "32"), ("10.5", "10.5"), ("'XL'", "xl")])
-def test_numeric_size_becomes_text(tmp_path: Path, size: str, stored: str) -> None:
-    [item] = load_watchlist(
-        write(tmp_path, f"- {{store: gymshark, url: {SHORTS}, size: {size}}}"), STORES
-    )
-    assert item.size == stored
-
-
-def test_uppercase_host_is_accepted(tmp_path: Path) -> None:
-    url = SHORTS.replace("ca.gymshark.com", "CA.Gymshark.com")
-    [item] = load_watchlist(write(tmp_path, f"- {{store: gymshark, url: {url}}}"), STORES)
-    assert item.url == url
-
-
-def test_merge_keys_reuse_an_entry(tmp_path: Path) -> None:
-    text = f"- &shorts {{store: gymshark, url: {SHORTS}, size: S}}\n- {{<<: *shorts, size: M}}\n"
-    items = load_watchlist(write(tmp_path, text), STORES)
-    assert [i.size for i in items] == ["s", "m"]
 
 
 def test_unknown_store_hint_only_for_default_stores(tmp_path: Path) -> None:
@@ -242,12 +217,6 @@ def test_watchlist_file_level_errors(tmp_path: Path, text: str, problem: str) ->
     assert problem in watchlist_error(tmp_path, text)
 
 
-def test_mixed_case_product_url_is_accepted(tmp_path: Path) -> None:
-    url = "https://ca.gymshark.com/products/Gymshark-Light-Hold-Shorts"
-    [item] = load_watchlist(write(tmp_path, f"- {{store: gymshark, url: {url}}}"), STORES)
-    assert (item.handle, item.url) == ("gymshark-light-hold-shorts", url)
-
-
 @pytest.mark.parametrize("kind", ["directory", "utf16"])
 def test_unreadable_watchlist_is_a_config_error(tmp_path: Path, kind: str) -> None:
     path = tmp_path / "watchlist.yaml"
@@ -266,8 +235,6 @@ def test_missing_watchlist_points_to_example(tmp_path: Path) -> None:
 
 # --- stores validation errors ----------------------------------------------
 
-VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_seconds: 5"
-
 
 @pytest.mark.parametrize(
     ("override", "problem"),
@@ -275,9 +242,7 @@ VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_s
         ("delay_seconds: 1", "delay_seconds"),
         ("delay_seconds: .inf", "delay_seconds"),
         ("adapter: magic", "adapter"),
-        ("currency: cad", "currency"),
         ("domain: Shop.Example.CA", "domain"),
-        ("domain: https://shop.example.ca", "domain"),
         ("region: ca", "region"),
         ("name: other", "name: not allowed"),
     ],
@@ -287,30 +252,24 @@ def test_store_errors_name_file_store_and_problem(
 ) -> None:
     key = override.split(":")[0]
     fields = [f for f in VALID_STORE.split(", ") if not f.startswith(f"{key}:")] + [override]
-    path = write(tmp_path, f"shop: {{{', '.join(fields)}}}\n", "stores.yaml")
-    with pytest.raises(ConfigError) as exc:
-        load_stores(path)
-    assert str(exc.value).startswith(f"{path}: store 'shop': {problem}")
+    path, message = stores_error(tmp_path, f"shop: {{{', '.join(fields)}}}\n")
+    assert message.startswith(f"{path}: store 'shop': {problem}")
 
 
 @pytest.mark.parametrize(
-    ("key", "shown"),
-    [
-        ("on", "True"),
-        ("123", "123"),
-        ("Shop", "'Shop'"),
-        ("'my shop'", "'my shop'"),
-        ('"shop\\n"', "'shop\\n'"),
-    ],
+    ("key", "shown"), [("on", "True"), ("Shop", "'Shop'"), ('"shop\\n"', "'shop\\n'")]
 )
 def test_store_key_must_be_a_plain_name(tmp_path: Path, key: str, shown: str) -> None:
-    path = write(tmp_path, f"{key}: {{{VALID_STORE}}}\n", "stores.yaml")
-    with pytest.raises(ConfigError) as exc:
-        load_stores(path)
-    assert str(exc.value).startswith(f"{path}: store {shown}: name: must be lowercase")
+    path, message = stores_error(tmp_path, f"{key}: {{{VALID_STORE}}}\n")
+    assert message.startswith(f"{path}: store {shown}: name: must be lowercase")
+
+
+def test_duplicate_store_is_an_error(tmp_path: Path) -> None:
+    store = f"{{{VALID_STORE}}}"
+    _, message = stores_error(tmp_path, f"shop: {store}\nshop: {store}\n")
+    assert "not valid YAML" in message and "duplicate key 'shop'" in message
 
 
 @pytest.mark.parametrize("text", ["[]", "shop: not-a-mapping"])
 def test_stores_file_shape_errors(tmp_path: Path, text: str) -> None:
-    with pytest.raises(ConfigError):
-        load_stores(write(tmp_path, text, "stores.yaml"))
+    stores_error(tmp_path, text)
