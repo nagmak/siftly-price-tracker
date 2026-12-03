@@ -3,7 +3,7 @@ know how the request is made, so tests can swap in a fake.
 
 Why the curl binary: on 2026-12-03 alphaleteathletics.ca refused Python HTTP
 clients (429) but answered curl with the same honest headers from the same
-machine (docs/FEATURES.md, F04 step 4). Siftly identifies itself honestly and
+machine (docs/SPEC.md, Decisions: Fetching). Siftly identifies itself honestly and
 never imitates a browser.
 
 `CurlFetcher` is one run's fetcher. It:

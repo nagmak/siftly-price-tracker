@@ -11,4 +11,4 @@ Saved public product responses for the Shopify adapter tests (F04). Tests never 
 
 - No sale was running when these were captured (both "last chance" collections were empty), so the on-sale pair is synthetic. Replace it with a real capture at the next sale and delete the synthetic files.
 - Bodies only (no headers or cookies), pretty-printed with no other changes. Checked for personal data and tokens: none (product data only; gitleaks clean).
-- Fetched politely: 5 s apart, plain `Mozilla/5.0` user agent; `robots.txt` allows `/products/*.json` and `.js`.
+- Fetched politely: 5 s apart, plain `Mozilla/5.0` user agent; `robots.txt` allows `/products/*.json` and `.js`. That was before the honest-User-Agent rule: capture new fixtures with `price-checker/0.1 (personal use)` (SPEC Decisions, Fetching).
