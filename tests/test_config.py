@@ -151,6 +151,40 @@ def test_duplicate_variant_names_the_first_item(tmp_path: Path) -> None:
     assert "same product and variant as item 1" in message
 
 
+@pytest.mark.parametrize("second", ["S", "s", "' S '"])
+def test_duplicate_variant_ignores_case_and_spaces(tmp_path: Path, second: str) -> None:
+    text = (
+        f"- {{store: gymshark, url: {SHORTS}, size: S}}\n"
+        f"- {{store: gymshark, url: {SHORTS}, size: {second}}}\n"
+    )
+    assert "same product and variant as item 1" in watchlist_error(tmp_path, text)
+
+
+def test_size_and_colour_are_stripped(tmp_path: Path) -> None:
+    [item] = load_watchlist(
+        write(tmp_path, f"- {{store: gymshark, url: {SHORTS}, size: ' S ', colour: ' Black'}}"),
+        STORES,
+    )
+    assert (item.size, item.colour) == ("S", "Black")
+
+
+@pytest.mark.parametrize("text", ["", "# everything commented out\n# - store: gymshark\n", "[]"])
+def test_empty_watchlist_watches_nothing(tmp_path: Path, text: str) -> None:
+    assert load_watchlist(write(tmp_path, text), STORES) == []
+
+
+def test_duplicate_key_in_watchlist_item_is_an_error(tmp_path: Path) -> None:
+    text = f"- store: gymshark\n  url: {SHORTS}\n  target_price: 20\n  target_price: 200\n"
+    assert "duplicate key 'target_price'" in watchlist_error(tmp_path, text)
+
+
+def test_duplicate_store_is_an_error(tmp_path: Path) -> None:
+    store = f"{{{VALID_STORE}}}"
+    path = write(tmp_path, f"shop: {store}\nshop: {store}\n", "stores.yaml")
+    with pytest.raises(ConfigError, match="(?s)not valid YAML: .*duplicate key 'shop'"):
+        load_stores(path)
+
+
 def test_all_problems_reported_at_once(tmp_path: Path) -> None:
     message = watchlist_error(
         tmp_path, "- {store: nope, url: https://x.test/products/a}\n- {store: gymshark}\n"

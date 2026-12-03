@@ -1,8 +1,9 @@
 """Load and validate config/stores.yaml and config/watchlist.yaml.
 
 Both loaders collect every problem and raise one ConfigError whose lines each
-name the file, the entry and what's wrong. YAML is parsed with safe_load, so a
-config file can't run code.
+name the file, the entry and what's wrong. YAML is parsed with a SafeLoader that
+also rejects duplicate keys, so a config file can't run code or silently
+override a value.
 """
 
 import re
@@ -40,7 +41,7 @@ class Store(BaseModel):
 
 
 class _WatchEntry(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     store: str = Field(min_length=1)
     url: HttpsUrl
@@ -86,11 +87,13 @@ def load_watchlist(
     """Validate the watchlist against the stores and return one Item per entry."""
     stores = load_stores() if stores is None else stores
     data = _read_yaml(path, hint="copy config/watchlist.example.yaml to start")
+    if data is None:  # empty or fully commented out: watch nothing
+        data = []
     if not isinstance(data, list):
         raise ConfigError(f"{path}: expected a list of items")
 
     items: list[Item] = []
-    seen: dict[tuple[str, str, str | None, str | None], int] = {}
+    seen: dict[tuple[str, str, str | None, str | None], int] = {}  # variant key -> item
     problems: list[str] = []
     for number, raw in enumerate(data, start=1):
         label = raw.get("url", "no url") if isinstance(raw, dict) else "not a mapping"
@@ -127,7 +130,8 @@ def load_watchlist(
             problems.append(f"{where}: url must be a product page like /products/<handle>")
             continue
 
-        key = (entry.store, match["handle"], entry.size, entry.colour)
+        # Case-insensitive, so "S" and "s" can't become two rows for one variant.
+        key = (entry.store, match["handle"], _fold(entry.size), _fold(entry.colour))
         if key in seen:
             problems.append(f"{where}: same product and variant as item {seen[key]}")
             continue
@@ -156,9 +160,41 @@ def _read_yaml(path: Path, hint: str = "") -> Any:
     except (OSError, UnicodeDecodeError) as exc:  # a directory, no permission, not UTF-8
         raise ConfigError(f"{path}: cannot read: {exc}") from None
     try:
-        return yaml.safe_load(text)
+        return yaml.load(text, Loader=_UniqueKeyLoader)  # noqa: S506 (a SafeLoader)
     except yaml.YAMLError as exc:
         raise ConfigError(f"{path}: not valid YAML: {exc}") from None
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """SafeLoader that rejects a key repeated in one mapping (safe_load keeps the last)."""
+
+
+def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) -> dict:
+    seen = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node)
+        try:
+            duplicate = key in seen
+        except TypeError:  # unhashable key: construct_mapping reports it
+            continue
+        if duplicate:
+            raise yaml.constructor.ConstructorError(
+                "while reading a mapping",
+                node.start_mark,
+                f"duplicate key {key!r}",
+                key_node.start_mark,
+            )
+        seen.add(key)
+    return loader.construct_mapping(node)
+
+
+_UniqueKeyLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
+)
+
+
+def _fold(value: str | None) -> str | None:
+    return None if value is None else value.casefold()
 
 
 def _describe(where: str, exc: ValidationError) -> list[str]:
