@@ -377,6 +377,8 @@ failure isolation, run logging and --dry-run. Mock HTTP in tests.
 - `tracker/rules.py` with pure functions (no I/O) so they're easy to test and later reuse in evals.
 - Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in; unknown stock, `in_stock = None`, never counts as out or in).
 - Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case).
+- **History-aware stock** (stores that tag in-stock sizes, like Alphalete's `inventory-instock:<size>`): the adapter records `in_stock = None` when a product has no such tags, because a product that sold out in every size looks the same as one that stopped being tagged. For restock logic only, if the product's earlier observations had tags and it now has none, treat it as **likely sold out** (not unknown); when the tags return, emit a `back_in_stock` candidate. The stored observation stays `None`.
+- **Store-wide sanity check:** if every product from a store loses its tags in the same run, treat that store's stock as unknown for the run and log one warning (probable tagging change), with no sold-out or restock candidates.
 - Each candidate stores old price, new price, % off, the 90-day low and the **typical price** (median over 90 days), written to `alerts` with `verified = false`.
 - **Not enough history:** a typical price needs at least 30 days of observations, and history-based checks (here and in F12) return "not enough history" until then. That outcome neither blocks nor approves an alert; it just leaves the claim unchecked and says so.
 - **Few sizes left:** flag a candidate when the item is on sale and your size is one of at most 2 sizes still in stock. Shopify only says in stock or not per size (no counts), so this is "few sizes left", not "last units". Needs the adapter to record how many sizes are in stock (a schema addition when built).
@@ -398,6 +400,7 @@ def evaluate(item: Item, new: Observation, history: list[Observation]) -> list[A
 **Acceptance criteria**
 
 - [ ] Table-driven tests cover each type and each "never" case
+- [ ] Golden/eval cases: sold out (tags gone) → restocked gives `back_in_stock`; store-wide tag loss in one run gives no stock candidates and one warning
 - [ ] % off and 90-day low are correct to the cent
 - [ ] A run with no changes creates no candidates
 - [ ] Candidates are written to `alerts` with the run ID
