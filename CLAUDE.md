@@ -45,7 +45,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
 - `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
-- `tests/`: pytest. Shared sample data (`item_data`, `observation_data`) and the database fixtures live in `tests/conftest.py`. Database tests use the `db_conn` fixture in `tests/conftest.py`: a fresh `siftly_test` database per session, each test rolled back.
+- `tests/`: pytest. `tests/conftest.py` holds the shared sample data (`item_data`, `observation_data`) and the `db_conn` fixture: a fresh `siftly_test` database per session, each test rolled back.
 - `supabase/`: Supabase local config (`config.jsonc`). Realtime, storage, edge functions, analytics and seeding are switched off; Siftly doesn't use them.
 - `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
 
@@ -56,7 +56,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - Every new behaviour gets a test. Network and secrets rules for tests are in `security.md`.
 - Keep diffs small; remove anything the task didn't need before committing.
 - Commit as you go, at most 10 files per commit. Split bigger work into commits that each leave the project working; more than 10 needs the owner's explicit approval first.
-- When an env-var template is added, name it `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
+- The env-var template is `example.env` (not `.env.example`): `.claude/settings.json` denies every `.env` and `.env.*` file, and git ignores them.
 - The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
 - Commit messages state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
 - PR descriptions follow [.github/pull_request_template.md](.github/pull_request_template.md): Description, Key Changes, Examples (optional), Acceptance Criteria (all ticked), and a one-line Tested · Risk tier · Revert footer. Be brief: a reader should get the change in under a minute.

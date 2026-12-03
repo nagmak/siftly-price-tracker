@@ -26,7 +26,7 @@ Every feature from F02 on is split into **Steps**. Build one step per session or
 - **(High)** marks steps that are High risk tier (schema/migrations, auth, CI, deploys, secrets). They get `/security-review`, a fresh-context review and a tested revert plan.
 - A feature's acceptance boxes are ticked when its last step lands.
 
-To build a feature, keep this file at `docs/FEATURES.md` (or copy one section into `docs/features/F04.md`), then paste the feature's prompt into Claude Code. Start a fresh session per feature so the context stays focused.
+To build a feature, paste its prompt into Claude Code. Start a fresh session per feature so the context stays focused.
 
 F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on what you learn building the MVP, so flesh each one out (with Claude's help) when you reach it.
 
@@ -54,7 +54,7 @@ F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on
 | F18 | CI eval gate | 7 | F17 | 1 session |
 | F19 | Remote MCP with OAuth | 8 | F10 | 2 sessions |
 | F20 | Dashboard foundation and sign-in | 8 | F02 | 1–2 sessions |
-| F21 | Price charts and alert history | 9 | F20 | 1–2 sessions |
+| F21 | Price charts, alert history and item editing | 9 | F10, F20 | 1–2 sessions |
 | F22 | Approval queue and eval results UI | 9 | F16, F18, F20 | 1–2 sessions |
 | F23 | Showcase: README, failure modes, blog post | 9 | All | 1–2 sessions |
 
@@ -90,7 +90,7 @@ uv run ruff check . && uv run ruff format --check .
 - [x] `uv run pytest` passes (one smoke test)
 - [x] pre-commit blocks a commit containing a fake API key
 - [x] `CLAUDE.md` lists the commands and conventions; `security.md` rule exists
-- [x] Repo pushed to GitHub as `siftly-price-tracker` (branch `f01-scaffold-v2`)
+- [x] Repo pushed to GitHub as `siftly-price-tracker`
 
 **Prompt for Claude Code**
 
@@ -134,6 +134,8 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 def connect(url: str | None = None) -> Connection  # DATABASE_URL by default
 def upsert_item(conn, item: Item) -> int
 def list_active_items(conn) -> list[Item]
+def list_items(conn) -> list[Item]  # active and inactive (F03b)
+def deactivate_items(conn, item_ids: list[int]) -> int  # never deletes (F03b)
 def record_observation(conn, obs: Observation) -> int
 def get_price_history(conn, item_id: int, days: int) -> list[Observation]
 def start_run(conn) -> int
@@ -155,8 +157,7 @@ def finish_run(conn, run_id: int, status: str, error: str | None = None) -> None
 ```
 Read docs/SPEC.md (Data model) and docs/FEATURES.md (F02). Build the next
 unfinished F02 step only, at most 10 files. For [setup] steps, give me
-click-by-click instructions and wait. Ask me before choosing between Docker
-Postgres and a Supabase test project.
+click-by-click instructions and wait. Tests use Supabase local (SPEC Decisions).
 ```
 
 ## F03 · Store and watchlist config
@@ -190,7 +191,7 @@ Postgres and a Supabase test project.
 ```
 
 ```
-uv run siftly watchlist sync
+uv run siftly watchlist sync [--allow-empty]
 ```
 
 **Acceptance criteria**
@@ -441,8 +442,9 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 **Scope**
 
-- `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv`, runs `siftly watchlist sync` then `siftly run`.
-- Secrets from GitHub Secrets: `DATABASE_URL`, email credentials. The real watchlist comes from a `WATCHLIST_YAML` secret written to a file at run time.
+- `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv` and runs `siftly run`, which reads active items from the database.
+- CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally, reading the owner's own file. (Locally, sync also refuses an empty file while items are active, unless given `--allow-empty`.)
+- Secrets from GitHub Secrets: `DATABASE_URL`, email credentials.
 - `.github/workflows/tests.yml`: lint and tests on every push and pull request, with a Postgres service container for the database tests.
 - Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, use `--store` (from F06) to run Gymshark from your machine on a local schedule instead (launchd on macOS).
 - A failed run emails you once.
@@ -453,7 +455,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 1. **F09a (High)** `tests.yml`: lint and tests with a Postgres service container.
 2. **[setup]** Branch protection on `master` requiring the tests check.
-3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials, `WATCHLIST_YAML`.
+3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials.
 4. **F09b (High)** `scheduled-run.yml`: twice daily plus a manual trigger, and a failed run emails you once.
 5. **[checkpoint]** Gymshark access test over two days. If it's blocked, **F09c**: a local launchd schedule for `siftly run --store gymshark`.
 6. **[checkpoint]** 3 days of green scheduled runs, then 7 days of stored history and one real alert.
@@ -471,8 +473,9 @@ duplicate guard. Ask me which provider to use before writing the sender.
 ```
 Read docs/FEATURES.md (F09). Build the next unfinished F09 step only, at most
 10 files: tests.yml with a Postgres service, or scheduled-run.yml (twice daily
-plus manual trigger) using GitHub Secrets for DATABASE_URL, email credentials
-and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
+plus manual trigger) using GitHub Secrets for DATABASE_URL and email credentials.
+scheduled-run.yml runs `siftly run` only: never `siftly watchlist sync`, and no
+watchlist secret. For [setup] steps, give me click-by-click instructions.
 ```
 
 ## F10 · price-history MCP server
@@ -485,7 +488,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 
 1. **[setup]** Read the MCP spec overview (about an hour) and install the MCP Inspector (`npx @modelcontextprotocol/inspector`).
 2. **F10a** Server skeleton over stdio, the three read tools, the MCP-client test harness, and `.mcp.json`.
-3. **F10b** Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`.
+3. **F10b (High)** Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`; plus the `items.source` migration and the matching change to `siftly watchlist sync` (see Scope).
 4. **F10c** `send_alert`, which wraps F08's sender and refuses unverified or unapproved alerts, with a test.
 5. **[setup]** Check every tool in the MCP Inspector, and ask Claude Code the Light Hold Shorts question.
 
@@ -495,6 +498,9 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 - `price_history_mcp/server.py` built with the official Python MCP SDK, stdio transport for now.
 - Read tools: `list_watchlist`, `get_price_history(item_id, days)`, `get_lowest_price(item_id, days)`.
 - Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`, `send_alert`. `send_alert` refuses any alert that isn't verified or approved.
+- `add_watch_item` is the first way to add items outside `watchlist.yaml`, so F10b adds `items.source` (migration: `text not null default 'file'`, `file` or `app`). Without it, the next sync would switch off items added here. Rules, which F21 reuses:
+  - **The app always wins.** Any write from the app (`add_watch_item` now, the dashboard in F21) sets `source = 'app'`, including on a row the file created.
+  - **Sync only manages `file` rows.** It never inserts over, updates, reactivates or deactivates an `app` row, and lists such rows as "skipped: managed in the app". So removing an item in the app sticks even if it's still in the file.
 - Every tool has a clear description and typed inputs, and returns structured results with errors as messages, not stack traces.
 - Registered in `.mcp.json` so Claude Code can query your real data while you build.
 
@@ -507,6 +513,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 - [ ] `send_alert` on an unverified alert is refused, with a test
 - [ ] Tests call each tool through an MCP client, not just the Python functions
 - [ ] Tool descriptions reviewed: a model could pick the right tool from them alone
+- [ ] An item added with `add_watch_item` survives `siftly watchlist sync`, and an `app` row the file also lists is left alone
 
 **Prompt for Claude Code**
 
@@ -514,7 +521,9 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 Read docs/FEATURES.md (F10). Build F10 only: an MCP server in
 price_history_mcp/server.py using the official Python MCP SDK over stdio, wrapping
 the F02 data-access functions as the listed tools. send_alert must refuse
-unverified alerts. Add it to .mcp.json and write client-level tests.
+unverified alerts. In F10b, add the items.source migration and make
+`siftly watchlist sync` follow the source rules in Scope. Add it to .mcp.json and
+write client-level tests.
 ```
 
 ## F11 · LangGraph run graph and state
@@ -703,17 +712,19 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 6. **F20e** Layout with empty watchlist, alerts, approvals and evals pages.
 7. **[setup]** Hosting account and first deploy.
 
-## F21 · Price charts and alert history
+## F21 · Price charts, alert history and item editing
 
-**Goal:** see every watched item's price over time and every alert Siftly sent or rejected.
+**Goal:** see every watched item's price over time and every alert Siftly sent or rejected, and add or remove watched items from the dashboard.
 
-**Depends on:** F20 · **Week:** 9 · **Size:** 1–2 sessions
+**Depends on:** F10 (`items.source`), F20 · **Week:** 9 · **Size:** 1–2 sessions
 
 - Price line per item with compare-at shown, the 90-day low marked, and alert points on the line.
 - Alert history with type, verifier result, a link to the Langfuse trace, and your real-deal label (feeds alert precision).
 - Money saved total.
+- Add and remove watched items from the dashboard. The database, edited by the user here, is the source of truth for what they watch. Writes follow F10's source rules: the app always wins, and sync never touches `app` rows.
+- `watchlist.yaml` stays the owner's manual tool, but it only covers the items it lists, not ones added in the app. The full backup is a database dump the owner takes (`supabase db dump --data-only`, or Supabase's own backups).
 
-**Done when:** you can label an alert from the dashboard and see it reflected in the eval data.
+**Done when:** you can label an alert from the dashboard and see it reflected in the eval data, and an item added from the dashboard survives a `siftly watchlist sync`.
 
 **Steps**
 
@@ -721,6 +732,7 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 2. **F21b** Price chart per item: compare-at, 90-day low and alert points.
 3. **F21c** Alert history with your real-deal label, saved to `alerts.your_label`.
 4. **F21d** Money saved total.
+5. **F21e (High)** Add and remove items from the dashboard (validated with the same rules as `tracker/config.py`), saved with `source = 'app'`. Includes a migration adding insert and update RLS policies on `items` that only allow writes setting `source = 'app'` (no delete policy), with tests that other writes are refused.
 
 ## F22 · Approval queue and eval results UI
 
