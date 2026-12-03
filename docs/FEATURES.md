@@ -219,8 +219,9 @@ F02 data-access functions. Target prices are converted to integer cents.
 **Scope**
 
 - `tracker/adapters/base.py`: the `StoreAdapter` interface every store implements.
-- `tracker/adapters/shopify.py`: fetch `/products/<handle>.json` with a plain `Mozilla/5.0` user agent, pick the variant matching the watched size and colour, convert prices (strings like `"44.00"`) to cents.
-- Stock from the variant's availability field; if the `.json` lacks it, fall back to the `.js` endpoint, whose prices are already in cents.
+- `tracker/adapters/shopify.py`: one request per item to `/products/<handle>.js` (built from the store's domain and the handle, never `item.url`), which has prices in cents, compare-at prices, option names and per-variant stock. Pick the variant matching the watched size and colour (case-insensitive; `color` or `colour`). Currency comes from `stores.yaml`.
+- Why `.js`, not `.json`: Alphalete's `.json` has no stock field, so it would need a second request, breaking the one-request-per-product rule. A test checks the saved `.json` and `.js` agree on every price and that `.json`'s currency matches the config.
+- `compare_at_cents` is set only when the compare-at price is above the price (Alphalete repeats the price as compare-at when nothing is on sale), so it means "shown as a sale".
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403, 429), `Unavailable` (5xx, timeout, connection or body error: the only one F06 retries), `VariantMissing`, `ParseError` (wrong shape, not JSON, or over the 5 MB body cap). Bad URLs raise a plain, non-retryable `AdapterError`; no `httpx` exception escapes, and error messages never include text the store sent.
 - Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
 - Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`; the `.json` has no stock field, so stock always comes from `.js`.
@@ -232,7 +233,7 @@ F02 data-access functions. Target prices are converted to integer cents.
 1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` streams the body with a 5 MB cap and maps failures to the typed errors).
 2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
-4. **[setup]** One manual live check against a real watched item.
+4. **[setup]** One manual live check against a real watched item. 2026-12-02: the live fetch got 429 (Cloudflare, `Retry-After: 60`) about 40 min after the fixture captures, and again 90 s later, from both httpx and urllib, so it's a limit on the IP, not the client; the adapter reported `Blocked` as designed. In the browser, size S showed 60.00, no compare-at, in stock, matching the fixture result. Retry once on 2026-12-03 to see whether the block is temporary.
 
 **Interfaces**
 
@@ -244,15 +245,19 @@ class StoreAdapter(Protocol):
 def http_client(transport=None) -> httpx.Client   # tests pass an httpx.MockTransport
 def get(client, url: str) -> Fetched              # url, body, .json(), .text(); or raises AdapterError
 
-class ShopifyAdapter(StoreAdapter): ...
+@dataclass
+class ShopifyAdapter:                 # satisfies StoreAdapter
+    config: Store                     # from stores.yaml: name, domain, currency
+    client: httpx.Client = http_client()
+    now: Callable[[], datetime] = utc_now
 ```
 
 **Acceptance criteria**
 
-- [ ] Returns correct cents, compare-at and currency for the full-price, sold-out and on-sale fixtures (on-sale is synthetic until a real sale is captured)
-- [ ] Picks the right variant by size and colour; clear error when it doesn't exist
-- [ ] Each typed error has a test
-- [ ] No test makes a live network call
+- [x] Returns correct cents, compare-at and currency for the full-price, sold-out and on-sale fixtures (on-sale is synthetic until a real sale is captured)
+- [x] Picks the right variant by size and colour; clear error when it doesn't exist
+- [x] Each typed error has a test
+- [x] No test makes a live network call
 - [ ] One manual live check against a real watched item matches the website
 
 **Prompt for Claude Code**
@@ -319,6 +324,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 - Before building per-item fetching, test a store-wide read for Shopify stores: `/products.json?limit=250&page=N` lists every product with variant prices and compare-at prices (confirm it has stock on Alphalete), so one run could read all watched items in 1–3 requests instead of one per item. That is kinder to rate limits (Alphalete returned 429 after a handful of per-item requests) and makes sibling-colour alerts nearly free later. If it works, the Shopify adapter gets a batch method and per-item `.js` stays the fallback.
 - Only domains listed in `stores.yaml` can be fetched; anything else raises before a request is made.
 - 3 retries with backoff on timeouts and 5xx errors; no retry on 403 or 404.
+- On 429 (`Blocked`), stop requesting that store for the rest of the run and honour `Retry-After`; never retry it in the same run. Alphalete's Cloudflare returned 429 after a handful of requests (F04 live check), so consider a longer `delay_seconds` for it (a `stores.yaml` change, High tier).
 - One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
 - `--dry-run` fetches and prints without writing to the database.
 - `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).

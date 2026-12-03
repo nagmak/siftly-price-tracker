@@ -13,6 +13,6 @@ paths:
 - Parse price strings like `"44.00"` with `Decimal`, then convert to `Cents` (money rules: CLAUDE.md Conventions).
 - Politeness: one request per watched product per run, the store's `delay_seconds` (from `config/stores.yaml`, at least 5 s) between requests to the same domain, respect robots.txt, 3 retries with backoff.
 - Gymshark: read `__NEXT_DATA__` on ca.gymshark.com (`price`, `compareAtPrice`), fall back to ld+json. Its `.json` feed returns 403, so don't use it.
-- Alphalete (alphaleteathletics.ca): Shopify product `.json` endpoint.
+- Alphalete (alphaleteathletics.ca): Shopify `/products/<handle>.js`, one request (cents, compare-at, stock; `.json` lacks stock). Currency from `stores.yaml`.
 - Adapter tests use saved responses in `evals/fixtures/<store>/`. When adding one, strip cookies, tokens and anything personal.
 - A missing or renamed field should raise a clear parse error, not return a wrong price silently.
