@@ -47,7 +47,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
 - `tests/`: pytest. Shared sample data (`item_data`, `observation_data`) and the database fixtures live in `tests/conftest.py`. Database tests use the `db_conn` fixture in `tests/conftest.py`: a fresh `siftly_test` database per session, each test rolled back.
 - `supabase/`: Supabase local config (`config.jsonc`). Realtime, storage, edge functions, analytics and seeding are switched off; Siftly doesn't use them.
-- `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored.
+- `config/`: `stores.yaml` and `watchlist.example.yaml`. The real `watchlist.yaml` is gitignored. `siftly` reads `./config` from the folder it runs in (run it from the repo root), or `$SIFTLY_CONFIG_DIR`.
 
 ## Conventions
 - Type hints on all public functions. Prices are integer cents (`tracker.models.Cents`), never floats, always with an explicit currency.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from tracker.config import CONFIG_DIR, ConfigError, Store, load_stores, load_watchlist
+from tracker.config import ConfigError, Store, config_dir, load_stores, load_watchlist
 from tracker.models import Item
 
 STORES = {
@@ -16,6 +16,7 @@ STORES = {
         delay_seconds=5,
     ),
 }
+REPO_CONFIG = Path(__file__).resolve().parent.parent / "config"
 SHORTS = "https://ca.gymshark.com/products/gymshark-light-hold-shorts-gs-black"
 VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_seconds: 5"
 
@@ -48,7 +49,7 @@ def stores_error(tmp_path: Path, text: str) -> tuple[Path, str]:
 
 
 def test_committed_stores_file_is_valid() -> None:
-    stores = load_stores()
+    stores = load_stores(REPO_CONFIG / "stores.yaml")
     assert {name: s.domain for name, s in stores.items()} == {
         "gymshark": "ca.gymshark.com",
         "alphalete": "alphaleteathletics.ca",
@@ -58,7 +59,8 @@ def test_committed_stores_file_is_valid() -> None:
 
 
 def test_committed_example_watchlist_is_valid() -> None:
-    items = load_watchlist(CONFIG_DIR / "watchlist.example.yaml")
+    stores = load_stores(REPO_CONFIG / "stores.yaml")
+    items = load_watchlist(REPO_CONFIG / "watchlist.example.yaml", stores)
     assert [(i.store, i.handle, i.size, i.target_price_cents) for i in items] == [
         ("gymshark", "gymshark-light-hold-shorts-gs-black", "s", 2000),
         ("alphalete", "womens-sol-flow-bra-lt-khaki", "m", None),
@@ -66,7 +68,7 @@ def test_committed_example_watchlist_is_valid() -> None:
 
 
 def test_real_watchlist_is_gitignored() -> None:
-    ignored = (CONFIG_DIR.parent / ".gitignore").read_text().splitlines()
+    ignored = (REPO_CONFIG.parent / ".gitignore").read_text().splitlines()
     assert "config/watchlist.yaml" in ignored
 
 
@@ -195,7 +197,10 @@ def test_item_label_is_one_short_line(tmp_path: Path, url: str, label: str) -> N
     assert "\n" not in message
 
 
-def test_unknown_store_hint_only_for_default_stores(tmp_path: Path) -> None:
+def test_unknown_store_hint_only_for_default_stores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SIFTLY_CONFIG_DIR", str(REPO_CONFIG))
     text = f"- {{store: lululemon, url: {SHORTS}}}\n"
     assert "see stores.yaml" not in watchlist_error(tmp_path, text)
     with pytest.raises(ConfigError, match=r"unknown store 'lululemon' \(see stores\.yaml\)"):
@@ -231,6 +236,20 @@ def test_unreadable_watchlist_is_a_config_error(tmp_path: Path, kind: str) -> No
 def test_missing_watchlist_points_to_example(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="watchlist.example.yaml"):
         load_watchlist(tmp_path / "watchlist.yaml", STORES)
+
+
+def test_config_dir_is_cwd_config_unless_overridden(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("SIFTLY_CONFIG_DIR", raising=False)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "config").mkdir()
+    write(tmp_path / "config", f"- {{store: gymshark, url: {SHORTS}}}\n")
+    assert config_dir().resolve() == (tmp_path / "config").resolve()
+    assert len(load_watchlist(stores=STORES)) == 1
+
+    monkeypatch.setenv("SIFTLY_CONFIG_DIR", str(REPO_CONFIG))
+    assert set(load_stores()) == {"gymshark", "alphalete"}
 
 
 # --- stores validation errors ----------------------------------------------
