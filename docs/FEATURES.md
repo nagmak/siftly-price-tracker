@@ -26,7 +26,7 @@ Every feature from F02 on is split into **Steps**. Build one step per session or
 - **(High)** marks steps that are High risk tier (schema/migrations, auth, CI, deploys, secrets). They get `/security-review`, a fresh-context review and a tested revert plan.
 - A feature's acceptance boxes are ticked when its last step lands.
 
-To build a feature, keep this file at `docs/FEATURES.md` (or copy one section into `docs/features/F04.md`), then paste the feature's prompt into Claude Code. Start a fresh session per feature so the context stays focused.
+To build a feature, paste its prompt into Claude Code. Start a fresh session per feature so the context stays focused.
 
 F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on what you learn building the MVP, so flesh each one out (with Claude's help) when you reach it.
 
@@ -90,7 +90,7 @@ uv run ruff check . && uv run ruff format --check .
 - [x] `uv run pytest` passes (one smoke test)
 - [x] pre-commit blocks a commit containing a fake API key
 - [x] `CLAUDE.md` lists the commands and conventions; `security.md` rule exists
-- [x] Repo pushed to GitHub as `siftly-price-tracker` (branch `f01-scaffold-v2`)
+- [x] Repo pushed to GitHub as `siftly-price-tracker`
 
 **Prompt for Claude Code**
 
@@ -155,8 +155,7 @@ def finish_run(conn, run_id: int, status: str, error: str | None = None) -> None
 ```
 Read docs/SPEC.md (Data model) and docs/FEATURES.md (F02). Build the next
 unfinished F02 step only, at most 10 files. For [setup] steps, give me
-click-by-click instructions and wait. Ask me before choosing between Docker
-Postgres and a Supabase test project.
+click-by-click instructions and wait. Tests use Supabase local (SPEC Decisions).
 ```
 
 ## F03 · Store and watchlist config
