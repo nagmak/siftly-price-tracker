@@ -562,9 +562,9 @@ write client-level tests.
 
 - Fake-sale signals, all computed in plain code and passed to the analyst as structured data:
   - compare-at price above anything seen in 90 days;
-  - a "drop" right after an increase ("price-increase and list-price synchronization");
+  - a "drop" right after an increase ("price increase and list price synchronization", PILPS; SPEC, Sale-signal research);
   - **time at the claimed price:** share of the last 90 days the item actually sat at or above its "was" price (Canada's regular-price test is time-based; see SPEC, Sale-signal research);
-  - **hidden middle price:** recently sold between the sale price and the "was" price, so the real saving is smaller than claimed;
+  - **hidden middle price:** the "was" price isn't the most recent price before the sale (a different, often lower, price came in between), so the real saving is smaller than claimed, or there is none;
   - **short-lived "was" price:** the "was" price lasted less time than the sale price.
 - Any history-based signal can be "not enough history" (F07).
 - Stricter during known sale windows (a dated list per store in config, e.g. Black Friday, Summer and Winter sales), when inflated "was" prices are most common.

@@ -223,15 +223,23 @@ Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.
 
 ## Sale-signal research
 
-Findings (2026-12-02) and where each one lands. Links to the sources are still to be added.
+Findings (2026-12-02) and where each one lands. Sources are listed at the end of this section.
 
-- **Canada's legal test.** The Competition Bureau treats a made-up "regular price" as deceptive. One test is time-based: the item must be offered at the regular price or higher, in good faith, for a substantial period before or after the sale (Bureau guidance: generally more than half of the 6 months). Siftly can't see sales volume but can measure time, so F12 checks "time at the claimed price" over 90 days. That is stricter than the legal window; alerts say "by Siftly's 90-day check", never that a store broke the law.
-- **Fake-sale patterns.** A Which? study of 1,600+ TVs with was/now prices found 56% had a price between the sale price and the "was" price, and 40% had a "was" price that lasted less time than the sale price. These become F12's "hidden middle price" and "short-lived was price" signals. Research also names the raise-then-discount trick "price-increase and list-price synchronization" (F12's drop-after-increase signal).
-- **Typical price over the store's claim.** Exaggerated reference prices still sway buyers, so Siftly shows its own typical price (90-day median, F07) and leads alerts with it (F08).
+- **Canada's legal test.** The Competition Act bars a made-up "regular price" [1]. The Bureau's guidelines have two tests: a volume test (a substantial volume sold at or above that price, generally judged over a year) and a time test (offered in good faith at or above that price for a substantial period, which the guidelines put at more than half of the six months before the claim) [1][2]. Siftly can't see sales volume but can measure time, so F12 checks "time at the claimed price" over 90 days: shorter than the legal window, so alerts say "by Siftly's 90-day check" and never claim a store broke the law. The Bureau said after the 2022 amendments that it is reviewing these guidelines, so recheck before quoting them.
+- **Fake-sale patterns.** Which? checked 1,617 TVs with was/now pricing at four UK retailers (Feb 2024 to Feb 2025): about 56% used a "was" price that wasn't the most recent price before the sale (a different price, sometimes lower than the sale price, came in between), and 40% had a "was" price that lasted less time than the sale price [3]. These become F12's "hidden middle price" and "short-lived was price" signals. Park, Xie and Xie tracked Amazon prices for 13 months and named the raise-then-discount trick "price increase and list price synchronization" (PILPS) [4] (F12's drop-after-increase signal).
+- **Typical price over the store's claim.** Dozens of studies find that advertised reference prices sway buyers even when exaggerated; in a 900-person experiment, showing a "true normal price" (the most frequently offered price over a period) largely removed that effect [5]. Siftly shows its own typical price and leads alerts with it (F07, F08). It uses the 90-day **median** rather than the study's most-frequent price because the median is steadier with few observations; switch to the most frequent price if the history is dense enough.
 - **Read the whole store at once.** Shopify's store-wide `products.json` could replace one request per item (F06), which suits rate limits and makes sibling-colour alerts nearly free.
 - **Size stock.** Shopify shows in stock or out per size, not counts, so the rule is "few sizes left" (F07).
 - **Sale events.** Big sales are when inflated "was" prices peak: stricter F12 checks in sale windows, same twice-daily frequency (F09).
 - **Parked:** "buy or wait" verdicts (need a year of history across sale events), sibling-colour alerts (after the store-wide read), promo codes and cross-store comparison (out of scope).
+
+Sources (checked 2026-12-02):
+
+1. Competition Bureau Canada, [Ordinary selling price](https://competition-bureau.canada.ca/deceptive-marketing-practices/types-deceptive-marketing-practices/ordinary-selling-price) and the [Ordinary Selling Price guidelines (2009, PDF)](https://publications.gc.ca/collections/collection_2010/ic/Iu54-21-2009-eng.pdf).
+2. Competition Bureau Canada, [Businesses: Make sure your Black Friday "deals" are real](https://www.canada.ca/en/competition-bureau/news/2025/11/businesses-make-sure-your-black-friday-deals-are-real.html) (November 2025).
+3. Which?, [Which? exposes dodgy TV deals with 'was/now' pricing](https://www.which.co.uk/news/article/which-exposes-dodgy-tv-deals-with-wasnow-pricing-ak2GL4x6MXHe).
+4. Park, Xie and Xie, [Framing Price Increase as Discount: A New Manipulation of Reference Price](https://doi.org/10.1287/mksc.2022.1402), *Marketing Science* 42(1), 2023.
+5. Staelin, Urbany and Ngwe, "true normal price" study, *Journal of Marketing*, 2023: [AMA summary](https://www.ama.org/2023/05/02/battling-deceptive-pricing-how-revealing-the-true-normal-price-can-protect-consumers).
 
 ## Decisions
 
