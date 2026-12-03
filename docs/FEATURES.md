@@ -167,7 +167,7 @@ Postgres and a Supabase test project.
 
 **Scope**
 
-- `config/stores.yaml`: per store, the adapter name, allowed domain, currency and politeness delay. Starts with `gymshark` (ca.gymshark.com, CAD) and `alphalete` (CAD).
+- `config/stores.yaml`: per store, the adapter name, allowed domain, currency and politeness delay. Starts with `gymshark` (ca.gymshark.com, CAD) and `alphalete` (alphaleteathletics.ca, CAD).
 - `config/watchlist.yaml` (gitignored) plus a committed `watchlist.example.yaml`: per item, store, product URL, optional variant (size, colour) and optional target price.
 - Loader with validation: unknown store, a URL outside the store's allowed domain, or a bad target price fails with a clear message.
 - `siftly watchlist sync` upserts the list into `items`; items removed from the file become inactive, never deleted.

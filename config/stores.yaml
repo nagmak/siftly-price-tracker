@@ -1,0 +1,19 @@
+# Stores Siftly may contact. The fetch layer only ever requests these domains
+# (.claude/rules/security.md); adding one needs the owner's approval.
+#
+#   adapter:       which StoreAdapter reads the store (gymshark | shopify)
+#   domain:        the only host product URLs may use
+#   currency:      ISO 4217 code the store prices in
+#   delay_seconds: minimum gap between requests to this domain (at least 5)
+
+gymshark:
+  adapter: gymshark
+  domain: ca.gymshark.com
+  currency: CAD
+  delay_seconds: 5
+
+alphalete:
+  adapter: shopify
+  domain: alphaleteathletics.ca
+  currency: CAD
+  delay_seconds: 5

@@ -50,6 +50,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 
 ## Conventions
 - Type hints on all public functions. Prices are integer cents (`tracker.models.Cents`), never floats, always with an explicit currency.
+- Watchlist variant fields (size, colour) are stored as trimmed, casefolded text (`S` -> `s`), so the `items` unique key treats them case-insensitively. Match store variants against them case-insensitively too.
 - One branch per feature step, named `<step-id>-<what-it-does>` in lowercase kebab-case, e.g. `f02a-pydantic-data-models`, `f02c-initial-schema-and-db-access`. Check the current branch before every commit and push.
 - Every new behaviour gets a test. Network and secrets rules for tests are in `security.md`.
 - Keep diffs small; remove anything the task didn't need before committing.
@@ -58,7 +59,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
 - Commit messages state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
 - PR descriptions follow [.github/pull_request_template.md](.github/pull_request_template.md): Description, Key Changes, Examples (optional), Acceptance Criteria (all ticked), and a one-line Tested · Risk tier · Revert footer. Be brief: a reader should get the change in under a minute.
-- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `supabase/migrations/`, MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
+- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `supabase/migrations/`, `config/stores.yaml` (the fetch allowlist), MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
 - When a change breaks a convention here or makes this file stale, update it in the same commit.
 
 ## Non-goals (for now)
