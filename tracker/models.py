@@ -57,7 +57,7 @@ class Observation(_Record):
     price_cents: Cents
     compare_at_cents: Cents | None = None
     currency: Currency
-    in_stock: bool
+    in_stock: bool | None  # None = unknown; required, so every adapter decides
     source_url: HttpsUrl
 
 

@@ -368,7 +368,7 @@ failure isolation, run logging and --dry-run. Mock HTTP in tests.
 **Scope**
 
 - `tracker/rules.py` with pure functions (no I/O) so they're easy to test and later reuse in evals.
-- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in).
+- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in; unknown stock, `in_stock = None`, never counts as out or in).
 - Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case).
 - Each candidate stores old price, new price, % off, the 90-day low and the **typical price** (median over 90 days), written to `alerts` with `verified = false`.
 - **Not enough history:** a typical price needs at least 30 days of observations, and history-based checks (here and in F12) return "not enough history" until then. That outcome neither blocks nor approves an alert; it just leaves the claim unchecked and says so.

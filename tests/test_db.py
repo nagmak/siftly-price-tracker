@@ -80,6 +80,14 @@ def test_record_and_read_price_history(db_conn: Conn) -> None:
     assert [o.id for o in db.get_price_history(db_conn, item_id, days=90)] == [old, mid, new]
 
 
+def test_unknown_stock_is_stored_as_null(db_conn: Conn) -> None:
+    item_id = db.upsert_item(db_conn, shorts())
+    obs = reading(item_id, timedelta(hours=1)).model_copy(update={"in_stock": None})
+    db.record_observation(db_conn, obs)
+    [stored] = db.get_price_history(db_conn, item_id, days=1)
+    assert stored.in_stock is None
+
+
 def test_price_history_rejects_non_positive_days(db_conn: Conn) -> None:
     with pytest.raises(ValueError, match="positive"):
         db.get_price_history(db_conn, 1, days=0)
