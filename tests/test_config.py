@@ -162,6 +162,23 @@ def test_watchlist_file_level_errors(tmp_path: Path, text: str, problem: str) ->
     assert problem in watchlist_error(tmp_path, text)
 
 
+def test_mixed_case_product_url_is_accepted(tmp_path: Path) -> None:
+    url = "https://ca.gymshark.com/products/Gymshark-Light-Hold-Shorts"
+    [item] = load_watchlist(write(tmp_path, f"- {{store: gymshark, url: {url}}}"), STORES)
+    assert (item.handle, item.url) == ("gymshark-light-hold-shorts", url)
+
+
+@pytest.mark.parametrize("kind", ["directory", "utf16"])
+def test_unreadable_watchlist_is_a_config_error(tmp_path: Path, kind: str) -> None:
+    path = tmp_path / "watchlist.yaml"
+    if kind == "directory":
+        path.mkdir()
+    else:
+        path.write_text(f"- {{store: gymshark, url: {SHORTS}}}", encoding="utf-16")
+    with pytest.raises(ConfigError, match=r"watchlist\.yaml: cannot read"):
+        load_watchlist(path, STORES)
+
+
 def test_missing_watchlist_points_to_example(tmp_path: Path) -> None:
     with pytest.raises(ConfigError, match="watchlist.example.yaml"):
         load_watchlist(tmp_path / "watchlist.yaml", STORES)
@@ -176,6 +193,7 @@ VALID_STORE = "adapter: shopify, domain: shop.example.ca, currency: CAD, delay_s
     ("override", "problem"),
     [
         ("delay_seconds: 1", "delay_seconds"),
+        ("delay_seconds: .inf", "delay_seconds"),
         ("adapter: magic", "adapter"),
         ("currency: cad", "currency"),
         ("domain: Shop.Example.CA", "domain"),

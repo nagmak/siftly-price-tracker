@@ -36,7 +36,7 @@ class Store(BaseModel):
     adapter: Literal["gymshark", "shopify"]
     domain: str = Field(pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")
     currency: Currency
-    delay_seconds: float = Field(ge=MIN_DELAY_SECONDS)
+    delay_seconds: float = Field(ge=MIN_DELAY_SECONDS, allow_inf_nan=False)
 
 
 class _WatchEntry(BaseModel):
@@ -120,7 +120,8 @@ def load_watchlist(
                 f"{where}: url host {parts.netloc!r} is not {entry.store}'s domain {store.domain!r}"
             )
             continue
-        match = _PRODUCT_PATH.match(parts.path)
+        # Shopify handles are case-insensitive; pasted links can keep capitals.
+        match = _PRODUCT_PATH.match(parts.path.lower())
         if not match or parts.query or parts.fragment:
             problems.append(f"{where}: url must be a product page like /products/<handle>")
             continue
@@ -148,9 +149,11 @@ def load_watchlist(
 
 def _read_yaml(path: Path, hint: str = "") -> Any:
     try:
-        text = path.read_text()
+        text = path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise ConfigError(f"{path}: not found" + (f" ({hint})" if hint else "")) from None
+    except (OSError, UnicodeDecodeError) as exc:  # a directory, no permission, not UTF-8
+        raise ConfigError(f"{path}: cannot read: {exc}") from None
     try:
         return yaml.safe_load(text)
     except yaml.YAMLError as exc:
