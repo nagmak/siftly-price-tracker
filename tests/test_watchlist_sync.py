@@ -1,11 +1,12 @@
 """tracker/watchlist.py: `siftly watchlist sync` against the local test database."""
 
 import psycopg
+import pytest
 
 from price_history_mcp import db
 from tests.conftest import item_data, observation_data
 from tracker.models import Item, Observation
-from tracker.watchlist import sync_watchlist
+from tracker.watchlist import EmptyWatchlistError, sync_watchlist
 
 SHORTS_S = Item(**item_data(size="s"))
 SHORTS_M = Item(**item_data(size="m", target_price_cents=None))
@@ -55,3 +56,14 @@ def test_removed_item_goes_inactive_keeps_history_and_comes_back(
     back = sync_watchlist(db_conn, [SHORTS_S, SHORTS_M])
     assert len(back.reactivated) == 1
     assert [i.id for i in db.list_active_items(db_conn)] == [s_item.id, m_item.id]
+
+
+def test_empty_watchlist_is_refused_unless_allowed(db_conn: psycopg.Connection) -> None:
+    sync_watchlist(db_conn, [SHORTS_S, SHORTS_M])
+    with pytest.raises(EmptyWatchlistError, match="deactivate all 2 active items"):
+        sync_watchlist(db_conn, [])
+    assert len(db.list_active_items(db_conn)) == 2
+
+    result = sync_watchlist(db_conn, [], allow_empty=True)
+    assert len(result.deactivated) == 2
+    assert db.list_active_items(db_conn) == []

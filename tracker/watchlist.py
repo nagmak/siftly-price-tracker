@@ -27,6 +27,10 @@ def describe(item: Item) -> str:
     return f"{item.store} {item.handle}" + (f" ({variant})" if variant else "")
 
 
+class EmptyWatchlistError(ValueError):
+    """The watchlist is empty but the database has active items."""
+
+
 @dataclass
 class SyncResult:
     added: list[Item] = field(default_factory=list)
@@ -50,9 +54,21 @@ class SyncResult:
         return "\n".join(lines)
 
 
-def sync_watchlist(conn: psycopg.Connection[Any], items: list[Item]) -> SyncResult:
-    """Make `items` match the watchlist: upsert what changed, deactivate what's gone."""
+def sync_watchlist(
+    conn: psycopg.Connection[Any], items: list[Item], allow_empty: bool = False
+) -> SyncResult:
+    """Make `items` match the watchlist: upsert what changed, deactivate what's gone.
+
+    An empty watchlist would deactivate every item, so it is refused while any
+    item is active unless `allow_empty` is set (e.g. a file commented out by mistake).
+    """
     existing = {_key(row): row for row in db.list_items(conn)}
+    active = sum(row.active for row in existing.values())
+    if not items and active and not allow_empty:
+        raise EmptyWatchlistError(
+            f"the watchlist is empty, so sync would deactivate all {active} active items; "
+            "run with --allow-empty if that's what you want"
+        )
     result = SyncResult()
     in_file: set[int] = set()
     for item in items:

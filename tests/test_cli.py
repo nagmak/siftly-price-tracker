@@ -9,7 +9,7 @@ from tests.conftest import item_data
 from tracker.cli import main
 from tracker.config import ConfigError
 from tracker.models import Item
-from tracker.watchlist import SyncResult
+from tracker.watchlist import EmptyWatchlistError, SyncResult
 
 
 def test_version_flag_prints_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -65,9 +65,27 @@ def test_watchlist_sync_prints_summary(
     item = Item(**item_data(size="s"))
     monkeypatch.setattr("tracker.cli.load_watchlist", lambda: [item])
     monkeypatch.setattr("tracker.cli.db.connect", lambda: nullcontext("conn"))
-    monkeypatch.setattr("tracker.cli.sync_watchlist", lambda conn, items: SyncResult(added=items))
+    monkeypatch.setattr(
+        "tracker.cli.sync_watchlist", lambda conn, items, allow_empty: SyncResult(added=items)
+    )
     assert main(["watchlist", "sync"]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "watchlist sync: 1 added, 0 updated, 0 reactivated, 0 unchanged, 0 deactivated",
         "  added: gymshark gymshark-light-hold-shorts-gs-black (size s)",
     ]
+
+
+@pytest.mark.parametrize(("flag", "code"), [([], 1), (["--allow-empty"], 0)])
+def test_watchlist_sync_empty_file_needs_allow_empty(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], flag: list, code: int
+) -> None:
+    def sync(conn: object, items: list, allow_empty: bool) -> SyncResult:
+        if not allow_empty:
+            raise EmptyWatchlistError("the watchlist is empty, so sync would deactivate all 2")
+        return SyncResult()
+
+    monkeypatch.setattr("tracker.cli.load_watchlist", lambda: [])
+    monkeypatch.setattr("tracker.cli.db.connect", lambda: nullcontext("conn"))
+    monkeypatch.setattr("tracker.cli.sync_watchlist", sync)
+    assert main(["watchlist", "sync", *flag]) == code
+    assert ("would deactivate all 2" in capsys.readouterr().err) == (code == 1)
