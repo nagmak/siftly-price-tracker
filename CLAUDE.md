@@ -38,7 +38,7 @@ uv run pre-commit install                        # once per clone
 uv run ruff check . && uv run ruff format --check . && SIFTLY_REQUIRE_DB=1 uv run pytest && uv run pre-commit run --all-files && uv run pre-commit run gitleaks-dir --hook-stage manual
 ```
 Don't pipe it through `tail`/`head`: that hides a failing exit code.
-CI (`.github/workflows/tests.yml`) runs the same checks on every PR, plus a clean-install check of the package; when the verify command changes, change the workflow in the same commit.
+CI (`.github/workflows/tests.yml`) runs the same checks on every PR, plus a clean-install check of the package; when the verify command changes, change the workflow in the same commit. `master` is protected: every change lands through a PR whose `verify` and `package` checks pass, so never push to `master` directly.
 
 **First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
 
