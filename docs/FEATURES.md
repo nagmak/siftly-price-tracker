@@ -441,8 +441,9 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 **Scope**
 
-- `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv`, runs `siftly watchlist sync` then `siftly run`.
-- Secrets from GitHub Secrets: `DATABASE_URL`, email credentials. The real watchlist comes from a `WATCHLIST_YAML` secret written to a file at run time.
+- `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv` and runs `siftly run`, which reads active items from the database.
+- CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally (an empty or missing file in CI could otherwise deactivate everything).
+- Secrets from GitHub Secrets: `DATABASE_URL`, email credentials.
 - `.github/workflows/tests.yml`: lint and tests on every push and pull request, with a Postgres service container for the database tests.
 - Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, use `--store` (from F06) to run Gymshark from your machine on a local schedule instead (launchd on macOS).
 - A failed run emails you once.
@@ -453,7 +454,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 1. **F09a (High)** `tests.yml`: lint and tests with a Postgres service container.
 2. **[setup]** Branch protection on `master` requiring the tests check.
-3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials, `WATCHLIST_YAML`.
+3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials.
 4. **F09b (High)** `scheduled-run.yml`: twice daily plus a manual trigger, and a failed run emails you once.
 5. **[checkpoint]** Gymshark access test over two days. If it's blocked, **F09c**: a local launchd schedule for `siftly run --store gymshark`.
 6. **[checkpoint]** 3 days of green scheduled runs, then 7 days of stored history and one real alert.
@@ -495,6 +496,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 - `price_history_mcp/server.py` built with the official Python MCP SDK, stdio transport for now.
 - Read tools: `list_watchlist`, `get_price_history(item_id, days)`, `get_lowest_price(item_id, days)`.
 - Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`, `send_alert`. `send_alert` refuses any alert that isn't verified or approved.
+- `add_watch_item` is the first way to add items outside `watchlist.yaml`, so F10b records each item's source (a migration adding `items.source`: `file` or `app`), and `siftly watchlist sync` only deactivates `file` items. Otherwise the next sync would switch off items added here (see F21).
 - Every tool has a clear description and typed inputs, and returns structured results with errors as messages, not stack traces.
 - Registered in `.mcp.json` so Claude Code can query your real data while you build.
 
@@ -712,8 +714,9 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Price line per item with compare-at shown, the 90-day low marked, and alert points on the line.
 - Alert history with type, verifier result, a link to the Langfuse trace, and your real-deal label (feeds alert precision).
 - Money saved total.
+- Add and remove watched items from the dashboard. The database, edited by the user here, is the source of truth for what they watch. `watchlist.yaml` with `siftly watchlist sync` stays as the owner's manual backup and restore path, and never deactivates items the user added (`items.source`, from F10b).
 
-**Done when:** you can label an alert from the dashboard and see it reflected in the eval data.
+**Done when:** you can label an alert from the dashboard and see it reflected in the eval data, and an item added from the dashboard survives a `siftly watchlist sync`.
 
 **Steps**
 
@@ -721,6 +724,7 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 2. **F21b** Price chart per item: compare-at, 90-day low and alert points.
 3. **F21c** Alert history with your real-deal label, saved to `alerts.your_label`.
 4. **F21d** Money saved total.
+5. **F21e** Add and remove items from the dashboard (validated with the same rules as `tracker/config.py`), saved with `source = 'app'`.
 
 ## F22 · Approval queue and eval results UI
 

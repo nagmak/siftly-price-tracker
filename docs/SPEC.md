@@ -81,7 +81,7 @@ P0 is needed for the Phase 1 MVP; P1 makes it a showcase; P2 is polish.
 | ID | Requirement | Priority | Phase |
 | --- | --- | --- | --- |
 | W1 | Add an item by product URL, with optional variant (size, colour) and target price | P0 | 1 |
-| W2 | Watchlist lives in `watchlist.yaml` (gitignored) and can be edited by hand | P0 | 1 |
+| W2 | The `items` table is the source of truth for what's watched. Until the dashboard can edit it (F21), the owner edits `watchlist.yaml` (gitignored, never in CI or GitHub Secrets) and runs `siftly watchlist sync` by hand; afterwards the file is the owner's backup and restore path | P0 | 1 |
 | F1 | Fetch price, compare-at price and stock for each watched variant at least twice a day | P0 | 1 |
 | F2 | Gymshark is read from the `__NEXT_DATA__` page data on ca.gymshark.com (`price`, `compareAtPrice`), with ld+json as fallback; its `.json` feed is blocked (403). Alphalete uses the Shopify product `.json` adapter. Lululemon and Sephora return 403 to scripts and are a stretch add-on | P0 | 1 |
 | S1 | Every observation stores time, store, item, variant, price, compare-at, currency, stock and source URL | P0 | 1 |
