@@ -513,7 +513,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 ```
 Read docs/FEATURES.md (F10). Build F10 only: an MCP server in
 price_history_mcp/server.py using the official Python MCP SDK over stdio, wrapping
-the data-access functions in tracker/db.py as the listed tools. send_alert must refuse
+the F02 data-access functions as the listed tools. send_alert must refuse
 unverified alerts. Add it to .mcp.json and write client-level tests.
 ```
 
