@@ -222,14 +222,15 @@ F02 data-access functions. Target prices are converted to integer cents.
 - `tracker/adapters/shopify.py`: fetch `/products/<handle>.json` with a plain `Mozilla/5.0` user agent, pick the variant matching the watched size and colour, convert prices (strings like `"44.00"`) to cents.
 - Stock from the variant's availability field; if the `.json` lacks it, fall back to the `.js` endpoint, whose prices are already in cents.
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403, 429), `Unavailable` (5xx, timeout, connection or body error: the only one F06 retries), `VariantMissing`, `ParseError` (wrong shape, not JSON, or over the 5 MB body cap). Bad URLs raise a plain, non-retryable `AdapterError`; no `httpx` exception escapes, and error messages never include text the store sent.
-- Save 3 real responses to `evals/fixtures/alphalete/`: one on sale, one full price, one sold-out variant if you can find it.
+- Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
+- Alphalete sets `compare_at_price` equal to `price` when nothing is on sale, so "on sale" means `compare_at_price > price`; the `.json` has no stock field, so stock always comes from `.js`.
 
 **Out of scope:** retries and rate limiting (F06), other Shopify stores (config only, later).
 
 **Steps**
 
 1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` streams the body with a 5 MB cap and maps failures to the typed errors).
-2. **F04b** Capture fixtures: 3 Alphalete responses (`.json`, plus `.js` if stock is missing) in `evals/fixtures/alphalete/`, with a short note of the URL and date each came from. Review only for cookies, tokens and personal data.
+2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
 4. **[setup]** One manual live check against a real watched item.
 
@@ -248,7 +249,7 @@ class ShopifyAdapter(StoreAdapter): ...
 
 **Acceptance criteria**
 
-- [ ] Returns correct cents, compare-at and currency for all three fixtures
+- [ ] Returns correct cents, compare-at and currency for the full-price, sold-out and on-sale fixtures (on-sale is synthetic until a real sale is captured)
 - [ ] Picks the right variant by size and colour; clear error when it doesn't exist
 - [ ] Each typed error has a test
 - [ ] No test makes a live network call
