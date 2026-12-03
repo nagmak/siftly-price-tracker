@@ -62,7 +62,8 @@ MAX_RETRY_AFTER_SECONDS = 7 * 24 * 3600
 
 _HOST = re.compile(r"[a-z0-9.-]{1,253}")
 _STATUS_LINE = re.compile(rb"HTTP/[0-9.]+ ([1-5][0-9]{2})\b")
-_SAFE_URL = re.compile(r"https://[!-~]+")  # printable ASCII, no spaces or control characters
+# Printable ASCII, no spaces or control characters, and none of curl's glob characters.
+_SAFE_URL = re.compile(r"https://[!-Z^-z|~]+")
 _TIMEOUT_EXIT = 28
 # curl exit codes for failures worth retrying: DNS, connect, TLS handshake, send/receive,
 # partial body, empty reply, HTTP/2 or HTTP/3 stream errors.
@@ -203,6 +204,7 @@ def curl_args(curl: str, url: str, accept: str, headers_file: str) -> list[str]:
         curl,
         "-q",
         "--silent",
+        "--globoff",  # "[1-3]" or "{a,b}" in a URL must never become several requests
         "--proto",
         "=https",
         "--noproxy",

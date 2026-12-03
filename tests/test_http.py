@@ -113,6 +113,7 @@ def fetcher(curl: FakeCurl, clock: Clock, **kwargs: Any) -> CurlFetcher:
 def test_command_line_is_honest_and_locked_down() -> None:
     args = curl_args("/usr/bin/curl", URL, "application/json", "headers")
     assert args[:2] == ["/usr/bin/curl", "-q"]  # -q first: ignore ~/.curlrc
+    assert "--globoff" in args
     assert args[-2:] == ["--url", URL]
     joined = " ".join(args)
     assert f"User-Agent: {USER_AGENT}" in args
@@ -155,6 +156,9 @@ def test_adapter_can_ask_for_html(curl: FakeCurl, clock: Clock) -> None:
         f"http://{DOMAIN}/products/x",
         f"https://{DOMAIN}/products/x y",
         f"https://{DOMAIN}/products/x\n-o/tmp/x",
+        f"https://{DOMAIN}/products/x[1-3]",
+        f"https://{DOMAIN}/products/{{a,b}}",
+        f"https://{DOMAIN}/products/x\\y",
     ],
 )
 def test_urls_off_the_allowlist_are_refused_without_running_curl(
