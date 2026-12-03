@@ -321,6 +321,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 - `siftly run` opens a row in `runs`, loads active items, routes each to its store's adapter, records observations, and closes the run with a status.
 - Politeness from `stores.yaml`: one request per item per run, at least 5 s between requests to the same domain.
+- Before building per-item fetching, test a store-wide read for Shopify stores: `/products.json?limit=250&page=N` lists every product with variant prices and compare-at prices (confirm it has stock on Alphalete), so one run could read all watched items in 1–3 requests instead of one per item. That is kinder to rate limits (Alphalete returned 429 after a handful of per-item requests) and makes sibling-colour alerts nearly free later. If it works, the Shopify adapter gets a batch method and per-item `.js` stays the fallback.
 - Only domains listed in `stores.yaml` can be fetched; anything else raises before a request is made.
 - 3 retries with backoff on timeouts and 5xx errors; no retry on 403 or 404.
 - On 429 (`Blocked`), stop requesting that store for the rest of the run and honour `Retry-After`; never retry it in the same run. Alphalete's Cloudflare returned 429 after a handful of requests (F04 live check), so consider a longer `delay_seconds` for it (a `stores.yaml` change, High tier).
@@ -369,7 +370,9 @@ failure isolation, run logging and --dry-run. Mock HTTP in tests.
 - `tracker/rules.py` with pure functions (no I/O) so they're easy to test and later reuse in evals.
 - Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in).
 - Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case).
-- Each candidate stores old price, new price, % off and the 90-day low, written to `alerts` with `verified = false`.
+- Each candidate stores old price, new price, % off, the 90-day low and the **typical price** (median over 90 days), written to `alerts` with `verified = false`.
+- **Not enough history:** a typical price needs at least 30 days of observations, and history-based checks (here and in F12) return "not enough history" until then. That outcome neither blocks nor approves an alert; it just leaves the claim unchecked and says so.
+- **Few sizes left:** flag a candidate when the item is on sale and your size is one of at most 2 sizes still in stock. Shopify only says in stock or not per size (no counts), so this is "few sizes left", not "last units". Needs the adapter to record how many sizes are in stock (a schema addition when built).
 - MVP shortcut: candidates are treated as approved until the verifier exists (F13).
 
 **Out of scope:** fake-sale judgment (F12), live re-checks (F13).
@@ -410,7 +413,7 @@ tests that cover every candidate type and every no-alert case.
 
 - `tracker/notify.py` sends through one provider, set by environment variables: an email API (such as Resend) or Gmail SMTP with an app password.
 - One email per run that has alerts, not one per item. Subject leads with the best deal, e.g. "Light Hold Shorts: $15.20 (60% off)".
-- Each item shows name, size, old and new price, % off, 90-day low and the product link.
+- Each item shows name, size, old and new price, % off, 90-day low and the product link. When there is enough history, lead with Siftly's typical price rather than the store's "was" price: "Typical price $38.00. Now $15.20 (60% below typical)."
 - Duplicate guard: skip an alert when the same item at the same price was sent in the last 7 days; record `sent_at`.
 - Plain-text and simple HTML versions.
 
@@ -453,6 +456,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 **Scope**
 
 - `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv` and runs `siftly run`, which reads active items from the database.
+- Frequency stays twice a day even during big sale events (store rate limits, Actions minutes); sale windows make F12's checks stricter instead.
 - CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally, reading the owner's own file. (Locally, sync also refuses an empty file while items are active, unless given `--allow-empty`.)
 - Secrets from GitHub Secrets: `DATABASE_URL`, email credentials.
 - `.github/workflows/tests.yml`: on every pull request and push to `master`, the verify command's checks (lint, tests with `SIFTLY_REQUIRE_DB=1`, commit hooks, secret scan) against Supabase's local database (`supabase db start`; the migrations need its `anon`/`authenticated` roles, which a plain Postgres container lacks), plus a `package` job that installs the built package into a clean venv and runs `siftly --version`. Read-only token, actions pinned to commit SHAs.
@@ -562,7 +566,14 @@ write client-level tests.
 
 **Depends on:** F11 · **Week:** 4–5 · **Size:** 2 sessions
 
-- Fake-sale signals: compare-at price above anything seen in 90 days; a "drop" right after an increase.
+- Fake-sale signals, all computed in plain code and passed to the analyst as structured data:
+  - compare-at price above anything seen in 90 days;
+  - a "drop" right after an increase ("price increase and list price synchronization", PILPS; SPEC, Sale-signal research);
+  - **time at the claimed price:** share of the last 90 days the item actually sat at or above its "was" price (Canada's regular-price test is time-based; see SPEC, Sale-signal research);
+  - **hidden middle price:** the "was" price isn't the most recent price before the sale (a different, often lower, price came in between), so the real saving is smaller than claimed, or there is none;
+  - **short-lived "was" price:** the "was" price lasted less time than the sale price.
+- Any history-based signal can be "not enough history" (F07).
+- Stricter during known sale windows (a dated list per store in config, e.g. Black Friday, Summer and Winter sales), when inflated "was" prices are most common.
 - Rules live in `harness/prompts/analyst.md`; the node only sees structured data, never raw page text.
 - Output is a Pydantic `Label` with a short reason and confidence.
 
@@ -571,7 +582,7 @@ write client-level tests.
 **Steps**
 
 1. **[setup]** Anthropic API account: billing, a spend limit, and an API key in your env file (name added to `example.env`).
-2. **F12a** Fake-sale signals computed in plain code (compare-at above the 90-day max, a drop right after an increase), with tests.
+2. **F12a** Fake-sale signals computed in plain code (all five above, each with a "not enough history" case), with tests and a golden eval case per signal.
 3. **F12b** The `Label` schema, `harness/prompts/analyst.md` and the analyst node, tested with a fake model.
 4. **F12c** Live-model check on the hand-made histories, with results noted in the PR.
 
