@@ -134,6 +134,8 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 def connect(url: str | None = None) -> Connection  # DATABASE_URL by default
 def upsert_item(conn, item: Item) -> int
 def list_active_items(conn) -> list[Item]
+def list_items(conn) -> list[Item]  # active and inactive (F03b)
+def deactivate_items(conn, item_ids: list[int]) -> int  # never deletes (F03b)
 def record_observation(conn, obs: Observation) -> int
 def get_price_history(conn, item_id: int, days: int) -> list[Observation]
 def start_run(conn) -> int
@@ -189,7 +191,7 @@ click-by-click instructions and wait. Tests use Supabase local (SPEC Decisions).
 ```
 
 ```
-uv run siftly watchlist sync
+uv run siftly watchlist sync [--allow-empty]
 ```
 
 **Acceptance criteria**
