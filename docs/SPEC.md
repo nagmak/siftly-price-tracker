@@ -227,7 +227,7 @@ Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.
 | --- | --- |
 | Scheduled runs | GitHub Actions for Alphalete and Gymshark; your own machine for the Lululemon and Sephora stretch |
 | Database | Supabase (Postgres), whose built-in auth also protects the dashboard and approval queue, so cloud runs, local runs and the dashboard share one store |
-| Test database | Supabase local (Supabase CLI in Docker), chosen over plain Docker Postgres and a hosted test project because it matches production including auth, so it serves every feature through F19 OAuth and F20 row-level security. Tests use a fresh `siftly_test` database per session and refuse non-local hosts |
+| Test database | Supabase local (Supabase CLI in Docker), chosen over plain Docker Postgres and a hosted test project because it matches production including auth, so it serves every feature through F19 OAuth and F20 row-level security. Tests use a fresh `siftly_test` database per session and refuse non-local hosts. CI runs the same database (`supabase db start` in `tests.yml`) |
 | Runtime harness | LangGraph in Python: the most cited harness framework, with built-in checkpointed state |
 | Observability | Langfuse |
 | Frontend | React + TypeScript dashboard |

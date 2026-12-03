@@ -38,6 +38,7 @@ uv run pre-commit install                        # once per clone
 uv run ruff check . && uv run ruff format --check . && SIFTLY_REQUIRE_DB=1 uv run pytest && uv run pre-commit run --all-files && uv run pre-commit run gitleaks-dir --hook-stage manual
 ```
 Don't pipe it through `tail`/`head`: that hides a failing exit code.
+CI (`.github/workflows/tests.yml`) runs the same checks on every PR, plus a clean-install check of the package; when the verify command changes, change the workflow in the same commit.
 
 **First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
 
@@ -60,7 +61,7 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 - The `.env` deny rules also block any Bash command that merely mentions `.env`. If a commit message mentions it, write the message to a file and use `git commit -F <file>`.
 - Commit messages state **Intent**, **How tested**, **Risk tier** (Low/Medium/High), and **How to revert**.
 - PR descriptions follow [.github/pull_request_template.md](.github/pull_request_template.md): Description, Key Changes, Examples (optional), Acceptance Criteria (all ticked), and a one-line Tested · Risk tier · Revert footer. Be brief: a reader should get the change in under a minute.
-- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `supabase/migrations/`, `config/stores.yaml` (the fetch allowlist), MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
+- High risk tier (the single list; keep it here): `.pre-commit-config.yaml`, `.gitleaks.toml`, `.claude/settings.json`, `.claude/rules/security.md`, `.gitignore`, `.github/`, `supabase/migrations/`, `config/stores.yaml` (the fetch allowlist), MCP/dashboard auth code, installers or auto-updaters, release scripts, and this line itself, plus any change to secrets handling, auth, or data migrations/deletion.
 - When a change breaks a convention here or makes this file stale, update it in the same commit.
 
 ## Non-goals (for now)
