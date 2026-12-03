@@ -239,7 +239,7 @@ Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |
 
-**Out of scope for now:** scraping Sephora or Lululemon directly (both return 403 to scripts), auto-buying, other users, a mobile app, social-media trend data, A2A beyond the stretch wrapper, and RAG (moved to the closet stylist project).
+**Out of scope for now:** scraping Sephora or Lululemon directly (both return 403 to scripts), auto-buying, other users, a mobile app, social-media trend data, A2A beyond the stretch wrapper, RAG (moved to the closet stylist project), and discount codes (e.g. influencer codes: applied at checkout, so they never show in product data; Siftly compares listed `price` with `compare_at_price` only; revisit later).
 
 **Still open:**
 
