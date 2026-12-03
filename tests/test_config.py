@@ -61,7 +61,7 @@ def test_committed_example_watchlist_is_valid() -> None:
     items = load_watchlist(CONFIG_DIR / "watchlist.example.yaml")
     assert [(i.store, i.handle, i.size, i.target_price_cents) for i in items] == [
         ("gymshark", "gymshark-light-hold-shorts-gs-black", "s", 2000),
-        ("alphalete", "example-product", "m", None),
+        ("alphalete", "womens-sol-flow-bra-lt-khaki", "m", None),
     ]
 
 
