@@ -1,0 +1,78 @@
+# Runs the same checks as the verify command in CLAUDE.md on every pull request
+# and on every push to master. Keep the two in sync.
+# Actions are pinned to full commit SHAs (tag in the comment); update both together.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: "3.5.0"
+
+      - name: Install dependencies (fails if uv.lock is stale)
+        run: uv sync --locked
+
+      # Supabase's own Postgres, as in local tests: the migrations need its
+      # anon/authenticated roles, which a plain Postgres container lacks.
+      - name: Start the local Supabase database
+        run: supabase db start
+
+      - name: Lint and format
+        run: uv run ruff check . && uv run ruff format --check .
+
+      - name: Tests (database tests must run, not skip)
+        env:
+          SIFTLY_REQUIRE_DB: "1"
+        run: uv run pytest
+
+      - name: Commit-hook checks
+        run: uv run pre-commit run --all-files --show-diff-on-failure
+
+      - name: Secret scan of the working tree
+        run: uv run pre-commit run gitleaks-dir --hook-stage manual
+
+  package:
+    name: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.12"
+
+      # An installed copy has no repo around it, so this catches imports from
+      # outside tracker/ that tests run from the repo would miss.
+      - name: Build, install into a clean venv and run siftly
+        run: |
+          uv build --wheel --out-dir dist
+          uv venv --python 3.12 "$RUNNER_TEMP/clean"
+          uv pip install --python "$RUNNER_TEMP/clean/bin/python" dist/*.whl
+          cd "$RUNNER_TEMP" && "$RUNNER_TEMP/clean/bin/siftly" --version

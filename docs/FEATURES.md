@@ -445,7 +445,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 - `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv` and runs `siftly run`, which reads active items from the database.
 - CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally, reading the owner's own file. (Locally, sync also refuses an empty file while items are active, unless given `--allow-empty`.)
 - Secrets from GitHub Secrets: `DATABASE_URL`, email credentials.
-- `.github/workflows/tests.yml`: lint and tests on every push and pull request, with a Postgres service container for the database tests.
+- `.github/workflows/tests.yml`: on every pull request and push to `master`, the verify command's checks (lint, tests with `SIFTLY_REQUIRE_DB=1`, commit hooks, secret scan) against Supabase's local database (`supabase db start`; the migrations need its `anon`/`authenticated` roles, which a plain Postgres container lacks), plus a `package` job that installs the built package into a clean venv and runs `siftly --version`. Read-only token, actions pinned to commit SHAs.
 - Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, use `--store` (from F06) to run Gymshark from your machine on a local schedule instead (launchd on macOS).
 - A failed run emails you once.
 
@@ -453,8 +453,8 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 **Steps**
 
-1. **F09a (High)** `tests.yml`: lint and tests with a Postgres service container.
-2. **[setup]** Branch protection on `master` requiring the tests check.
+1. **F09a (High)** `tests.yml`: the verify checks against `supabase db start`, plus the clean-install `package` job.
+2. **[setup]** Branch protection on `master` requiring the `verify` and `package` checks.
 3. **[setup]** Add GitHub Secrets: `DATABASE_URL`, email credentials.
 4. **F09b (High)** `scheduled-run.yml`: twice daily plus a manual trigger, and a failed run emails you once.
 5. **[checkpoint]** Gymshark access test over two days. If it's blocked, **F09c**: a local launchd schedule for `siftly run --store gymshark`.
@@ -472,7 +472,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 
 ```
 Read docs/FEATURES.md (F09). Build the next unfinished F09 step only, at most
-10 files: tests.yml with a Postgres service, or scheduled-run.yml (twice daily
+10 files: tests.yml (verify checks on Supabase's local db), or scheduled-run.yml (twice daily
 plus manual trigger) using GitHub Secrets for DATABASE_URL and email credentials.
 scheduled-run.yml runs `siftly run` only: never `siftly watchlist sync`, and no
 watchlist secret. For [setup] steps, give me click-by-click instructions.
