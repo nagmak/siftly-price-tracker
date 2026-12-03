@@ -6,6 +6,7 @@ also rejects duplicate keys, so a config file can't run code or silently
 override a value.
 """
 
+import os
 import re
 from decimal import Decimal
 from pathlib import Path
@@ -17,9 +18,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from tracker.models import Currency, HttpsUrl, Item
 
-CONFIG_DIR = Path(__file__).resolve().parent.parent / "config"
-STORES_PATH = CONFIG_DIR / "stores.yaml"
-WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
+CONFIG_DIR_ENV = "SIFTLY_CONFIG_DIR"
+STORES_FILE = "stores.yaml"
+WATCHLIST_FILE = "watchlist.yaml"
 MIN_DELAY_SECONDS = 5  # politeness floor from docs/SPEC.md
 MAX_TARGET_PRICE = Decimal("21474836.47")  # Postgres integer max, in dollars
 
@@ -75,7 +76,16 @@ class _WatchEntry(BaseModel):
         return None if value is None else value.casefold()
 
 
-def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
+def config_dir() -> Path:
+    """$SIFTLY_CONFIG_DIR, else ./config in the folder `siftly` runs from (the repo root).
+
+    Not relative to this file: an installed package has no config/ next to it.
+    """
+    return Path(os.environ.get(CONFIG_DIR_ENV) or "config")
+
+
+def load_stores(path: Path | None = None) -> dict[str, Store]:
+    path = path or config_dir() / STORES_FILE
     data = _read_yaml(path)
     if not isinstance(data, dict) or not data:
         raise ConfigError(f"{path}: expected a mapping of store name -> settings")
@@ -104,11 +114,10 @@ def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
     return stores
 
 
-def load_watchlist(
-    path: Path = WATCHLIST_PATH, stores: dict[str, Store] | None = None
-) -> list[Item]:
+def load_watchlist(path: Path | None = None, stores: dict[str, Store] | None = None) -> list[Item]:
     """Validate the watchlist against the stores and return one Item per entry."""
-    hint = f" (see {STORES_PATH.name})" if stores is None else ""
+    path = path or config_dir() / WATCHLIST_FILE
+    hint = f" (see {STORES_FILE})" if stores is None else ""
     stores = load_stores() if stores is None else stores
     data = _read_yaml(path, hint="copy config/watchlist.example.yaml to start")
     if data is None:  # empty or fully commented out: watch nothing

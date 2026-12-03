@@ -11,7 +11,7 @@ from typing import Any
 
 import psycopg
 
-from price_history_mcp import db
+from tracker import db
 from tracker.models import Item
 
 VariantKey = tuple[str, str, str | None, str | None]

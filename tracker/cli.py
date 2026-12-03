@@ -5,8 +5,7 @@ import sys
 
 import psycopg
 
-from price_history_mcp import db
-from tracker import __version__
+from tracker import __version__, db
 from tracker.config import ConfigError, load_watchlist
 from tracker.watchlist import EmptyWatchlistError, sync_watchlist
 
