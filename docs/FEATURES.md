@@ -54,7 +54,7 @@ F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on
 | F18 | CI eval gate | 7 | F17 | 1 session |
 | F19 | Remote MCP with OAuth | 8 | F10 | 2 sessions |
 | F20 | Dashboard foundation and sign-in | 8 | F02 | 1–2 sessions |
-| F21 | Price charts and alert history | 9 | F20 | 1–2 sessions |
+| F21 | Price charts, alert history and item editing | 9 | F10, F20 | 1–2 sessions |
 | F22 | Approval queue and eval results UI | 9 | F16, F18, F20 | 1–2 sessions |
 | F23 | Showcase: README, failure modes, blog post | 9 | All | 1–2 sessions |
 
@@ -711,11 +711,11 @@ write client-level tests.
 6. **F20e** Layout with empty watchlist, alerts, approvals and evals pages.
 7. **[setup]** Hosting account and first deploy.
 
-## F21 · Price charts and alert history
+## F21 · Price charts, alert history and item editing
 
-**Goal:** see every watched item's price over time and every alert Siftly sent or rejected.
+**Goal:** see every watched item's price over time and every alert Siftly sent or rejected, and add or remove watched items from the dashboard.
 
-**Depends on:** F20 · **Week:** 9 · **Size:** 1–2 sessions
+**Depends on:** F10 (`items.source`), F20 · **Week:** 9 · **Size:** 1–2 sessions
 
 - Price line per item with compare-at shown, the 90-day low marked, and alert points on the line.
 - Alert history with type, verifier result, a link to the Langfuse trace, and your real-deal label (feeds alert precision).
