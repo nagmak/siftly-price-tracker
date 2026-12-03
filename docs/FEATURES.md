@@ -224,14 +224,14 @@ F02 data-access functions. Target prices are converted to integer cents.
 - Stock comes from `inventory-instock:<size>` tags (a size not tagged is sold out). With no such tags, or options beyond Size, the price is recorded with `in_stock = None` (unknown) and a warning; never a second request. A test checks the tags agree with `.js`'s `available` for every size in the saved fixtures.
 - `compare_at_cents` is set only when the compare-at price is above the price (Alphalete repeats the price as compare-at when nothing is on sale), so it means "shown as a sale".
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403), `RateLimited` (429, a `Blocked` carrying Retry-After), `Unavailable` (5xx, timeout, connection error: the only one retried), `VariantMissing`, `ParseError` (price unreadable, wrong shape, not JSON, or over the 5 MB body cap). Bad or non-allowlisted URLs raise a plain, non-retryable `AdapterError`; error messages never include text the store sent.
-- Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale copy (price fields only). Replace the synthetic pair with a real capture at the next sale.
+- Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale `.json` copy (price fields only). Replace it with a real capture at the next sale.
 
 **Out of scope:** counting 429s toward store health (F06), other Shopify stores (config only, later).
 
 **Steps**
 
 1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and a first HTTP client (httpx; replaced by `tracker/http.py` in F04d).
-2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
+2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale `.json` synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
 4. **F04d** `tracker/http.py`: the curl-based `Fetcher` (honest headers, allowlist, delay + jitter, retries, `RateLimited`, a log line per request); `ShopifyAdapter` reads `.json` with stock from tags; `in_stock` nullable (High: migration); httpx removed; Alphalete `delay_seconds: 15` (High).
 5. **[setup]** One manual live check against a real watched item, through the fetcher with retries off (one request, owner's OK first). Python clients (httpx, urllib) kept getting 429 on 2026-12-02 and 12-03 while curl from the same machine got 200, which led to F04d (SPEC Decisions, Fetching). Done 2026-12-03: one request through the curl `Fetcher` got 200 in 0.28 s; size S read as 60.00 CAD, no compare-at, in stock (`inventory-instock:s` tag), matching the website.
