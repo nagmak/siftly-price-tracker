@@ -1,4 +1,4 @@
-"""price_history_mcp/db.py against the local test database (see conftest.py)."""
+"""tracker/db.py against the local test database (see conftest.py)."""
 
 import inspect
 import re
@@ -8,8 +8,8 @@ from typing import Any
 import psycopg
 import pytest
 
-from price_history_mcp import db
 from tests.conftest import item_data, observation_data
+from tracker import db
 from tracker.models import Item, Observation
 
 Conn = psycopg.Connection[Any]

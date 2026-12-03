@@ -113,7 +113,7 @@ CLI that prints its version. Stop when every F01 acceptance box is ticked.
 - The schema lives only in Supabase CLI migrations: timestamped SQL files in `supabase/migrations/` (create with `supabase migration new <name>`), applied with `supabase migration up` locally and `supabase db push --remote` to the real project (without `--remote`, the CLI targets Supabase local); Supabase records them in `supabase_migrations.schema_migrations`. Every later feature that changes the schema adds a new file. Row-level security is on for every table (Supabase exposes `public` through its API); F20 adds policies. The live database holds price history that can't be recreated, so migrations only add, never drop or rewrite data, and each is High risk tier.
 - Prices as integer cents, timestamps in UTC, `observations` append-only (no update or delete in code).
 - Pydantic models in `tracker/models.py`: `Item`, `Observation`, `Alert`, `Run`.
-- `price_history_mcp/db.py` with plain functions for inserts and reads; connection string from the `DATABASE_URL` environment variable, kept in `.env` and loaded with `uv run --env-file .env ...` (no dotenv library). Callers commit per item or step, never once per run, so one failure can't lose a whole run (F06, F11).
+- `tracker/db.py` (first built as `price_history_mcp/db.py`, moved so the `tracker` package is self-contained) with plain functions for inserts and reads; connection string from the `DATABASE_URL` environment variable, kept in `.env` and loaded with `uv run --env-file .env ...` (no dotenv library). Callers commit per item or step, never once per run, so one failure can't lose a whole run (F06, F11).
 - Supabase local (Docker) for tests, so tests never touch real data (decision in SPEC).
 - `example.env` (committed) lists every variable by name, with no values.
 
@@ -513,7 +513,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 ```
 Read docs/FEATURES.md (F10). Build F10 only: an MCP server in
 price_history_mcp/server.py using the official Python MCP SDK over stdio, wrapping
-the F02 data-access functions as the listed tools. send_alert must refuse
+the data-access functions in tracker/db.py as the listed tools. send_alert must refuse
 unverified alerts. Add it to .mcp.json and write client-level tests.
 ```
 

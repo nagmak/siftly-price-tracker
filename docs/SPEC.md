@@ -34,15 +34,20 @@ siftly-price-tracker/
 ├── CLAUDE.md                    # build-time rules for Claude Code
 ├── README.md                    # pitch, diagram, eval results, failure modes
 ├── .mcp.json                    # registers price-history for Claude Code too
+├── .pre-commit-config.yaml      # Ruff + gitleaks before every commit
 ├── .claude/                     # BUILD TIME
-│   ├── settings.json            # hooks + permissions
+│   ├── settings.json            # permissions (deny secrets, no --no-verify or force-push)
+│   ├── rules/                   # security.md (always), adapters.md (adapter code)
 │   ├── agents/                  # code-reviewer, test-writer, eval-auditor
-│   ├── skills/                  # add-store-adapter, write-eval-case
-│   └── hooks/                   # tests + secret scan before commit
+│   └── skills/                  # add-store-adapter, write-eval-case
 ├── price_history_mcp/
-│   ├── server.py                # MCP tools; HTTP transport + OAuth later
-│   └── db.py                    # data-access functions
-├── tracker/                     # RUN TIME
+│   └── server.py                # MCP tools over tracker/db.py; HTTP transport + OAuth later
+├── tracker/                     # RUN TIME (the installable package)
+│   ├── cli.py                   # `siftly` commands
+│   ├── config.py                # loads and validates stores.yaml and the watchlist
+│   ├── models.py                # Pydantic records: Item, Observation, Alert, Run
+│   ├── db.py                    # data-access functions (Postgres); the only SQL outside migrations
+│   ├── watchlist.py             # `siftly watchlist sync`
 │   ├── harness/
 │   │   ├── graph.py             # LangGraph: plan → fetch → analyze → verify → approve → alert
 │   │   ├── state.py             # typed run state, checkpointed to Postgres
@@ -60,7 +65,7 @@ siftly-price-tracker/
 ├── web/                         # React + TypeScript dashboard
 ├── supabase/                    # Supabase local config + migrations/ (the schema, add-only)
 ├── config/
-│   ├── stores.yaml              # store → adapter, base URL, currency
+│   ├── stores.yaml              # store → adapter, allowed domain, currency, delay (the fetch allowlist)
 │   └── watchlist.example.yaml   # sample; real list kept out of git
 ├── evals/
 │   ├── golden/                  # 20–30 labeled cases
@@ -230,6 +235,7 @@ Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.
 | Alerts | Email |
 | Schema changes | Supabase CLI migrations in `supabase/migrations/` (chosen over a hand-written runner: standard, tested, less code), add-only; never drop or rewrite price history. RLS on for every table |
 | MCP server folder | `price_history_mcp/`, not `mcp/`: a local `mcp` package would shadow the official `mcp` SDK that the server imports |
+| Data access | `tracker/db.py`, in the installable `tracker` package. The CLI, the harness and the MCP server all call it; `tracker/` never imports from outside itself, so an installed copy works without the repo |
 | Currency | Gymshark (ca.gymshark.com) and Alphalete (.json) both return CAD |
 | Lululemon and Sephora | Stretch: browser automation on your machine; sale emails as the backup |
 

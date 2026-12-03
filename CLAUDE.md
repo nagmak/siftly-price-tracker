@@ -42,8 +42,8 @@ Don't pipe it through `tail`/`head`: that hides a failing exit code.
 **First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
 
 ## Layout
-- `tracker/`: runtime package (CLI in `tracker/cli.py`; later adapters, harness, guardrails, rules, notify).
-- `price_history_mcp/`: the `price-history` MCP server (F10). Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
+- `tracker/`: the installable runtime package: CLI (`cli.py`), config loader, models, data access (`db.py`), watchlist sync; later adapters, harness, guardrails, rules, notify. It never imports from outside `tracker/` (`tests/test_package.py` checks this).
+- `price_history_mcp/`: the `price-history` MCP server (F10), a thin layer over `tracker/db.py`. Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
 - `tests/`: pytest. Shared sample data (`item_data`, `observation_data`) and the database fixtures live in `tests/conftest.py`. Database tests use the `db_conn` fixture in `tests/conftest.py`: a fresh `siftly_test` database per session, each test rolled back.
 - `supabase/`: Supabase local config (`config.jsonc`). Realtime, storage, edge functions, analytics and seeding are switched off; Siftly doesn't use them.
