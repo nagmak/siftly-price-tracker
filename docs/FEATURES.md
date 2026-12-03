@@ -221,14 +221,14 @@ F02 data-access functions. Target prices are converted to integer cents.
 - `tracker/adapters/base.py`: the `StoreAdapter` interface every store implements.
 - `tracker/adapters/shopify.py`: fetch `/products/<handle>.json` with a plain `Mozilla/5.0` user agent, pick the variant matching the watched size and colour, convert prices (strings like `"44.00"`) to cents.
 - Stock from the variant's availability field; if the `.json` lacks it, fall back to the `.js` endpoint, whose prices are already in cents.
-- Errors are typed: `NotFound` (404), `Blocked` (403), `VariantMissing`, `ParseError`.
+- Errors are typed (all subclass `AdapterError`): `NotFound` (404, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403, 429), `Unavailable` (5xx, timeout, connection error: the only one F06 retries), `VariantMissing`, `ParseError`.
 - Save 3 real responses to `evals/fixtures/alphalete/`: one on sale, one full price, one sold-out variant if you can find it.
 
 **Out of scope:** retries and rate limiting (F06), other Shopify stores (config only, later).
 
 **Steps**
 
-1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency.
+1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` maps status codes to the typed errors).
 2. **F04b** Capture fixtures: 3 Alphalete responses (`.json`, plus `.js` if stock is missing) in `evals/fixtures/alphalete/`, with a short note of the URL and date each came from. Review only for cookies, tokens and personal data.
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
 4. **[setup]** One manual live check against a real watched item.
@@ -239,6 +239,9 @@ F02 data-access functions. Target prices are converted to integer cents.
 class StoreAdapter(Protocol):
     store: str
     def fetch(self, item: Item) -> Observation: ...
+
+def http_client(transport=None) -> httpx.Client   # tests pass an httpx.MockTransport
+def get(client, url: str) -> httpx.Response       # 2xx, or raises a typed AdapterError
 
 class ShopifyAdapter(StoreAdapter): ...
 ```
