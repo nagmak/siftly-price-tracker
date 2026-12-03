@@ -233,7 +233,7 @@ F02 data-access functions. Target prices are converted to integer cents.
 1. **F04a** `StoreAdapter` protocol in `base.py`, the typed errors, and the HTTP client dependency (`httpx`: one shared `http_client()` with the plain user agent, a timeout, no redirects, and `trust_env=False`; `get()` streams the body with a 5 MB cap and maps failures to the typed errors).
 2. **F04b** Capture fixtures: Alphalete `.json` and `.js` responses in `evals/fixtures/alphalete/`, with a README noting the URL and date each came from. Review only for cookies, tokens and personal data. Done 2026-12-02 (on-sale pair synthetic until a real sale).
 3. **F04c** `ShopifyAdapter` and its tests against the fixtures.
-4. **[setup]** One manual live check against a real watched item.
+4. **[setup]** One manual live check against a real watched item. 2026-12-02: the live fetch got 429 (Cloudflare, `Retry-After: 60`) about 40 min after the fixture captures, and again 90 s later, from both httpx and urllib, so it's a limit on the IP, not the client; the adapter reported `Blocked` as designed. In the browser, size S showed 60.00, no compare-at, in stock, matching the fixture result. Retry once on 2026-12-03 to see whether the block is temporary.
 
 **Interfaces**
 
@@ -323,6 +323,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 - Politeness from `stores.yaml`: one request per item per run, at least 5 s between requests to the same domain.
 - Only domains listed in `stores.yaml` can be fetched; anything else raises before a request is made.
 - 3 retries with backoff on timeouts and 5xx errors; no retry on 403 or 404.
+- On 429 (`Blocked`), stop requesting that store for the rest of the run and honour `Retry-After`; never retry it in the same run. Alphalete's Cloudflare returned 429 after a handful of requests (F04 live check), so consider a longer `delay_seconds` for it (a `stores.yaml` change, High tier).
 - One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
 - `--dry-run` fetches and prints without writing to the database.
 - `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).

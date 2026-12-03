@@ -244,4 +244,5 @@ Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.
 **Still open:**
 
 - Does a GitHub Actions run get a 200 from ca.gymshark.com? If not, the Gymshark adapter runs on a schedule on your own machine. Test after setup.
+- Does Alphalete rate-limit or block automated requests? On 2026-12-02 its Cloudflare returned 429 (`Retry-After: 60`) to a home IP after a handful of requests and kept refusing for a while. Retry the F04 live check on 2026-12-03; if still blocked, Alphalete may need the same local-schedule fallback as Gymshark, and GitHub Actions' shared IPs need testing too (F09).
 - Supabase free projects pause after a week with no activity; the twice-daily runs keep it awake, but check this if the scheduler is ever paused.
