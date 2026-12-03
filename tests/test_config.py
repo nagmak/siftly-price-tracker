@@ -134,7 +134,7 @@ def test_trailing_slash_and_optional_fields(tmp_path: Path) -> None:
             "colur: Extra inputs are not permitted",
         ),
         ("{store: gymshark}", "url: Field required"),
-        ("just a string", "expected store, url"),
+        ("just a string", "expected store, url and optional size/colour/target_price"),
     ],
 )
 def test_watchlist_errors_name_file_item_and_problem(
@@ -183,6 +183,20 @@ def test_duplicate_store_is_an_error(tmp_path: Path) -> None:
     path = write(tmp_path, f"shop: {store}\nshop: {store}\n", "stores.yaml")
     with pytest.raises(ConfigError, match="(?s)not valid YAML: .*duplicate key 'shop'"):
         load_stores(path)
+
+
+@pytest.mark.parametrize(
+    ("url", "label"),
+    [
+        ("['a', 'b']", "url not shown"),
+        ('"line one\\nline two"', "url not shown"),
+        ("null", "no url"),
+    ],
+)
+def test_item_label_is_one_short_line(tmp_path: Path, url: str, label: str) -> None:
+    message = watchlist_error(tmp_path, f"- {{store: gymshark, url: {url}}}\n")
+    assert message.startswith(f"{tmp_path / 'watchlist.yaml'}: item 1 ({label}): url")
+    assert "\n" not in message
 
 
 def test_all_problems_reported_at_once(tmp_path: Path) -> None:
@@ -249,6 +263,17 @@ def test_store_errors_name_file_store_and_problem(
     with pytest.raises(ConfigError) as exc:
         load_stores(path)
     assert str(exc.value).startswith(f"{path}: store 'shop': {problem}")
+
+
+@pytest.mark.parametrize(
+    ("key", "shown"),
+    [("on", "True"), ("123", "123"), ("Shop", "'Shop'"), ("'my shop'", "'my shop'")],
+)
+def test_store_key_must_be_a_plain_name(tmp_path: Path, key: str, shown: str) -> None:
+    path = write(tmp_path, f"{key}: {{{VALID_STORE}}}\n", "stores.yaml")
+    with pytest.raises(ConfigError) as exc:
+        load_stores(path)
+    assert str(exc.value).startswith(f"{path}: store {shown}: name: must be lowercase")
 
 
 @pytest.mark.parametrize("text", ["[]", "shop: not-a-mapping"])

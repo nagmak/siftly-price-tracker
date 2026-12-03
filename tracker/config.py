@@ -23,6 +23,7 @@ WATCHLIST_PATH = CONFIG_DIR / "watchlist.yaml"
 MIN_DELAY_SECONDS = 5  # politeness floor from docs/SPEC.md
 MAX_TARGET_PRICE = Decimal("21474836.47")  # Postgres integer max, in dollars
 
+_STORE_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 _PRODUCT_PATH = re.compile(r"^/products/(?P<handle>[a-z0-9][a-z0-9-]*)/?$")
 
 
@@ -70,11 +71,18 @@ def load_stores(path: Path = STORES_PATH) -> dict[str, Store]:
         if not isinstance(settings, dict):
             problems.append(f"{where}: expected adapter, domain, currency, delay_seconds")
             continue
+        # YAML turns bare on/yes/no into booleans and 123 into an int; never str() them.
+        if not isinstance(name, str) or not _STORE_NAME.match(name):
+            problems.append(
+                f"{where}: name: must be lowercase letters, digits, - or _ "
+                "(quote words like 'on' or 'yes')"
+            )
+            continue
         if "name" in settings:  # the mapping key is the name; don't let it disagree
             problems.append(f"{where}: name: not allowed, the store's key is its name")
             continue
         try:
-            stores[str(name)] = Store.model_validate({**settings, "name": str(name)})
+            stores[name] = Store.model_validate({**settings, "name": name})
         except ValidationError as exc:
             problems.extend(_describe(where, exc))
     _raise_if(problems)
@@ -96,10 +104,9 @@ def load_watchlist(
     seen: dict[tuple[str, str, str | None, str | None], int] = {}  # variant key -> item
     problems: list[str] = []
     for number, raw in enumerate(data, start=1):
-        label = raw.get("url", "no url") if isinstance(raw, dict) else "not a mapping"
-        where = f"{path}: item {number} ({label})"
+        where = f"{path}: item {number} ({_item_label(raw)})"
         if not isinstance(raw, dict):
-            problems.append(f"{where}: expected store, url and optional size/colour/target")
+            problems.append(f"{where}: expected store, url and optional size/colour/target_price")
             continue
         try:
             entry = _WatchEntry.model_validate(raw)
@@ -191,6 +198,18 @@ def _construct_unique_mapping(loader: _UniqueKeyLoader, node: yaml.MappingNode) 
 _UniqueKeyLoader.add_constructor(
     yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping
 )
+
+
+def _item_label(raw: Any) -> str:
+    """The item's url for error messages, if it is short, one-line text."""
+    if not isinstance(raw, dict):
+        return "not a mapping"
+    url = raw.get("url")
+    if url is None:
+        return "no url"
+    if isinstance(url, str) and url.isprintable() and len(url) <= 200:
+        return url
+    return "url not shown"
 
 
 def _fold(value: str | None) -> str | None:
