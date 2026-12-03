@@ -9,7 +9,7 @@ Personal price tracker for Gymshark and Alphalete that alerts only on real sales
 ## Stack
 - Python 3.12, managed by `uv` (never `pip install`; add deps with `uv add` / `uv add --dev`).
 - Ruff (lint + format), pytest, pre-commit (Ruff + gitleaks).
-- HTTP via httpx (one shared client in `tracker/adapters/base.py`; tests use `httpx.MockTransport`, never the network). Postgres via psycopg 3. Tests use the Supabase local stack (Docker + Supabase CLI, config in `supabase/`); the real data lives in a hosted Supabase project.
+- HTTP via the system `curl` program, only through `tracker/http.py` (a `Fetcher`; alphaleteathletics.ca refuses Python HTTP clients). Adapter tests pass a fake `Fetcher`; `tests/test_http.py` uses a fake `curl` script. Never the network. Postgres via psycopg 3. Tests use the Supabase local stack (Docker + Supabase CLI, config in `supabase/`); the real data lives in a hosted Supabase project.
 - Later features add: LangGraph, MCP, Langfuse, React + TypeScript (`web/`).
 
 ## Commands
