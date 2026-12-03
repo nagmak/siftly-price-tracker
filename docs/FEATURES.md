@@ -442,7 +442,7 @@ duplicate guard. Ask me which provider to use before writing the sender.
 **Scope**
 
 - `.github/workflows/scheduled-run.yml`: cron twice a day, plus a manual "Run workflow" button. Installs with `uv` and runs `siftly run`, which reads active items from the database.
-- CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally (an empty or missing file in CI could otherwise deactivate everything).
+- CI never runs `siftly watchlist sync`, and the watchlist never goes into GitHub Secrets: sync is a manual command the owner runs locally, reading the owner's own file. (Locally, sync also refuses an empty file while items are active, unless given `--allow-empty`.)
 - Secrets from GitHub Secrets: `DATABASE_URL`, email credentials.
 - `.github/workflows/tests.yml`: lint and tests on every push and pull request, with a Postgres service container for the database tests.
 - Gymshark access test: run the workflow 3–4 times over two days. If Gymshark returns 403 from Actions, use `--store` (from F06) to run Gymshark from your machine on a local schedule instead (launchd on macOS).
@@ -472,8 +472,9 @@ duplicate guard. Ask me which provider to use before writing the sender.
 ```
 Read docs/FEATURES.md (F09). Build the next unfinished F09 step only, at most
 10 files: tests.yml with a Postgres service, or scheduled-run.yml (twice daily
-plus manual trigger) using GitHub Secrets for DATABASE_URL, email credentials
-and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
+plus manual trigger) using GitHub Secrets for DATABASE_URL and email credentials.
+scheduled-run.yml runs `siftly run` only: never `siftly watchlist sync`, and no
+watchlist secret. For [setup] steps, give me click-by-click instructions.
 ```
 
 ## F10 · price-history MCP server
@@ -486,7 +487,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 
 1. **[setup]** Read the MCP spec overview (about an hour) and install the MCP Inspector (`npx @modelcontextprotocol/inspector`).
 2. **F10a** Server skeleton over stdio, the three read tools, the MCP-client test harness, and `.mcp.json`.
-3. **F10b** Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`.
+3. **F10b (High)** Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`; plus the `items.source` migration and the matching change to `siftly watchlist sync` (see Scope).
 4. **F10c** `send_alert`, which wraps F08's sender and refuses unverified or unapproved alerts, with a test.
 5. **[setup]** Check every tool in the MCP Inspector, and ask Claude Code the Light Hold Shorts question.
 
@@ -496,7 +497,9 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 - `price_history_mcp/server.py` built with the official Python MCP SDK, stdio transport for now.
 - Read tools: `list_watchlist`, `get_price_history(item_id, days)`, `get_lowest_price(item_id, days)`.
 - Write tools: `add_watch_item`, `record_observation`, `create_alert`, `mark_verified`, `send_alert`. `send_alert` refuses any alert that isn't verified or approved.
-- `add_watch_item` is the first way to add items outside `watchlist.yaml`, so F10b records each item's source (a migration adding `items.source`: `file` or `app`), and `siftly watchlist sync` only deactivates `file` items. Otherwise the next sync would switch off items added here (see F21).
+- `add_watch_item` is the first way to add items outside `watchlist.yaml`, so F10b adds `items.source` (migration: `text not null default 'file'`, `file` or `app`). Without it, the next sync would switch off items added here. Rules, which F21 reuses:
+  - **The app always wins.** Any write from the app (`add_watch_item` now, the dashboard in F21) sets `source = 'app'`, including on a row the file created.
+  - **Sync only manages `file` rows.** It never inserts over, updates, reactivates or deactivates an `app` row, and lists such rows as "skipped: managed in the app". So removing an item in the app sticks even if it's still in the file.
 - Every tool has a clear description and typed inputs, and returns structured results with errors as messages, not stack traces.
 - Registered in `.mcp.json` so Claude Code can query your real data while you build.
 
@@ -509,6 +512,7 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 - [ ] `send_alert` on an unverified alert is refused, with a test
 - [ ] Tests call each tool through an MCP client, not just the Python functions
 - [ ] Tool descriptions reviewed: a model could pick the right tool from them alone
+- [ ] An item added with `add_watch_item` survives `siftly watchlist sync`, and an `app` row the file also lists is left alone
 
 **Prompt for Claude Code**
 
@@ -516,7 +520,9 @@ and WATCHLIST_YAML. For [setup] steps, give me click-by-click instructions.
 Read docs/FEATURES.md (F10). Build F10 only: an MCP server in
 price_history_mcp/server.py using the official Python MCP SDK over stdio, wrapping
 the F02 data-access functions as the listed tools. send_alert must refuse
-unverified alerts. Add it to .mcp.json and write client-level tests.
+unverified alerts. In F10b, add the items.source migration and make
+`siftly watchlist sync` follow the source rules in Scope. Add it to .mcp.json and
+write client-level tests.
 ```
 
 ## F11 · LangGraph run graph and state
@@ -714,7 +720,8 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 - Price line per item with compare-at shown, the 90-day low marked, and alert points on the line.
 - Alert history with type, verifier result, a link to the Langfuse trace, and your real-deal label (feeds alert precision).
 - Money saved total.
-- Add and remove watched items from the dashboard. The database, edited by the user here, is the source of truth for what they watch. `watchlist.yaml` with `siftly watchlist sync` stays as the owner's manual backup and restore path, and never deactivates items the user added (`items.source`, from F10b).
+- Add and remove watched items from the dashboard. The database, edited by the user here, is the source of truth for what they watch. Writes follow F10's source rules: the app always wins, and sync never touches `app` rows.
+- `watchlist.yaml` stays the owner's manual tool, but it only covers the items it lists, not ones added in the app. The full backup is a database dump the owner takes (`supabase db dump --data-only`, or Supabase's own backups).
 
 **Done when:** you can label an alert from the dashboard and see it reflected in the eval data, and an item added from the dashboard survives a `siftly watchlist sync`.
 
@@ -724,7 +731,7 @@ unverified alerts. Add it to .mcp.json and write client-level tests.
 2. **F21b** Price chart per item: compare-at, 90-day low and alert points.
 3. **F21c** Alert history with your real-deal label, saved to `alerts.your_label`.
 4. **F21d** Money saved total.
-5. **F21e** Add and remove items from the dashboard (validated with the same rules as `tracker/config.py`), saved with `source = 'app'`.
+5. **F21e (High)** Add and remove items from the dashboard (validated with the same rules as `tracker/config.py`), saved with `source = 'app'`. Includes a migration adding insert and update RLS policies on `items` that only allow writes setting `source = 'app'` (no delete policy), with tests that other writes are refused.
 
 ## F22 · Approval queue and eval results UI
 
