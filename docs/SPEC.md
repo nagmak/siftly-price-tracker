@@ -221,6 +221,18 @@ About 70–90 hours over 9 weeks at roughly 9–11 hours a week. Starting the we
 
 Phase 1 is F01–F09; track progress with the step checklists in `docs/FEATURES.md`. Already confirmed before building: Gymshark's `__NEXT_DATA__` `price` (15.2) and `compareAtPrice` (38) belong to the viewed product, and both stores return CAD.
 
+## Sale-signal research
+
+Findings (2026-12-02) and where each one lands. Links to the sources are still to be added.
+
+- **Canada's legal test.** The Competition Bureau treats a made-up "regular price" as deceptive. One test is time-based: the item must be offered at the regular price or higher, in good faith, for a substantial period before or after the sale (Bureau guidance: generally more than half of the 6 months). Siftly can't see sales volume but can measure time, so F12 checks "time at the claimed price" over 90 days. That is stricter than the legal window; alerts say "by Siftly's 90-day check", never that a store broke the law.
+- **Fake-sale patterns.** A Which? study of 1,600+ TVs with was/now prices found 56% had a price between the sale price and the "was" price, and 40% had a "was" price that lasted less time than the sale price. These become F12's "hidden middle price" and "short-lived was price" signals. Research also names the raise-then-discount trick "price-increase and list-price synchronization" (F12's drop-after-increase signal).
+- **Typical price over the store's claim.** Exaggerated reference prices still sway buyers, so Siftly shows its own typical price (90-day median, F07) and leads alerts with it (F08).
+- **Read the whole store at once.** Shopify's store-wide `products.json` could replace one request per item (F06), which suits rate limits and makes sibling-colour alerts nearly free.
+- **Size stock.** Shopify shows in stock or out per size, not counts, so the rule is "few sizes left" (F07).
+- **Sale events.** Big sales are when inflated "was" prices peak: stricter F12 checks in sale windows, same twice-daily frequency (F09).
+- **Parked:** "buy or wait" verdicts (need a year of history across sale events), sibling-colour alerts (after the store-wide read), promo codes and cross-store comparison (out of scope).
+
 ## Decisions
 
 | Topic | Decision |
