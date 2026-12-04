@@ -63,13 +63,17 @@ class GymsharkAdapter:
         product = _as_dict(product_data.get("product"), url, "product")
         if product.get("handle") != item.handle:
             raise ParseError(f"{url}: page data is for a different product")
-        if item.colour is not None and _folded(product.get("colour")) != item.colour:
+        if item.colour is not None and _text(product, "colour", url) != item.colour:
             raise VariantMissing(f"{url}: product is not in colour {item.colour}")
         size = _pick_size(product, item, url)
         self._check_currency(product_data, item, url)
 
         price = _cents(product.get("price"), "price", url)
-        compare_at = _cents(product.get("compareAtPrice"), "compareAtPrice", url, optional=True)
+        # null means "no sale"; a missing key means the page changed, so it must not
+        # silently read as "no sale".
+        if "compareAtPrice" not in product:
+            raise ParseError(f"{url}: 'compareAtPrice' is missing")
+        compare_at = _cents(product["compareAtPrice"], "compareAtPrice", url, optional=True)
         return Observation(
             item_id=item.id,
             observed_at=self.now(),
@@ -135,7 +139,7 @@ def _pick_size(product: dict[str, Any], item: Item, url: str) -> dict[str, Any]:
         if len(entries) == 1:  # one-size products (e.g. straps)
             return entries[0]
         raise VariantMissing(f"{url}: product has {len(entries)} sizes; set size in the watchlist")
-    matches = [s for s in entries if _folded(s.get("size")) == item.size]
+    matches = [s for s in entries if _text(s, "size", url) == item.size]
     if len(matches) == 1:
         return matches[0]
     if not matches:
@@ -176,8 +180,13 @@ def _cents(value: Any, key: str, url: str, optional: bool = False) -> int | None
     return int(amount * 100)
 
 
-def _folded(value: Any) -> str | None:
-    return value.strip().casefold() if isinstance(value, str) else None
+def _text(entry: dict[str, Any], key: str, url: str) -> str:
+    """A text field, trimmed and casefolded. Missing or not text means the page changed
+    (ParseError), so a renamed field is never mistaken for a watchlist problem."""
+    value = entry.get(key)
+    if not isinstance(value, str):
+        raise ParseError(f"{url}: {key!r} is missing or not text")
+    return value.strip().casefold()
 
 
 def _as_dict(value: Any, url: str, what: str) -> dict[str, Any]:

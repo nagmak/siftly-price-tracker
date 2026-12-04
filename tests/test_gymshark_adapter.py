@@ -246,6 +246,18 @@ def _drop(*path: str) -> Callable[[dict[str, Any]], None]:
     return edit
 
 
+def _set_field(key: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    def edit(data: dict[str, Any]) -> None:
+        product(data)[key] = value
+
+    return edit
+
+
+def _rename_size_key(data: dict[str, Any]) -> None:
+    for size in product(data)["availableSizes"]:
+        size["sizeName"] = size.pop("size")
+
+
 def _set_own_currency(value: Any) -> Callable[[dict[str, Any]], None]:
     def edit(data: dict[str, Any]) -> None:
         for variant in product_data(data)["variants"]:
@@ -269,6 +281,11 @@ PRODUCT = ("props", "pageProps", "productData", "product")
         (_set_price(10**9), "'price' is not a price"),  # over the database's limit
         (_set_price(1e30), "'price' is not a price"),
         (_drop(*PRODUCT, "price"), "'price' is not a price"),
+        # A renamed compareAtPrice must not read as "no sale"; only null means that.
+        (_drop(*PRODUCT, "compareAtPrice"), "'compareAtPrice' is missing"),
+        (_set_field("compareAtPrice", "38"), "'compareAtPrice' is not a price"),
+        # A renamed or retyped size/colour is a page change, not a watchlist problem.
+        (_rename_size_key, "'size' is missing or not text"),
         (_drop(*PRODUCT), "expected a product object"),
         (_drop(*PRODUCT, "availableSizes"), "'availableSizes' is missing"),
         (_drop("props", "pageProps", "productData", "variants"), "'variants' is missing"),
@@ -297,6 +314,13 @@ def test_malformed_next_data_raises_parse_error(swap: Callable[[str], str], mess
     assert '"price":15.2,' in raw
     with pytest.raises(ParseError, match=message):
         fetch(before + swap(raw) + after)
+
+
+def test_missing_colour_field_is_a_parse_error_when_the_item_sets_a_colour() -> None:
+    page_without_colour = edited_page(LIGHT_HOLD, _drop(*PRODUCT, "colour"))
+    with pytest.raises(ParseError, match="'colour' is missing or not text"):
+        fetch(page_without_colour, colour="black")
+    assert fetch(page_without_colour).price_cents == 1520  # not needed without a colour
 
 
 def test_unclosed_next_data_raises_parse_error() -> None:
