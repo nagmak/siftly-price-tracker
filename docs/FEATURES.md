@@ -287,13 +287,13 @@ with no live calls.
 - Find the product in `__NEXT_DATA__` by its handle, not the first `price` in the page (the page also holds recommended products). Read `price` and `compareAtPrice` per variant; note the JSON path in a code comment.
 - If `__NEXT_DATA__` is missing or its shape changed, fall back to ld+json (`ProductGroup` → variants → offers) for price, currency and availability, and log a warning.
 - Save 3 product pages to `evals/fixtures/gymshark/`, including the Light Hold Shorts page (sale: 15.20, was 38.00). Capture them with the same honest User-Agent as `tracker/http.py`, never a browser one.
-- Fetches go through `tracker/http.py` (F04d), which sends the honest `User-Agent: price-checker/0.1 (personal use)`. Not yet tested on ca.gymshark.com: the F05 live check must confirm it gets a 200 before the adapter relies on it (owner's OK first). If it's refused, don't switch to a browser User-Agent; raise it with the owner.
+- Fetches go through `tracker/http.py` (F04d), which sends the honest `User-Agent: price-checker/0.1 (personal use)`. On 2026-12-04 ca.gymshark.com answered it with 200 for `robots.txt` and three product pages (F05a capture, owner's OK). If it's ever refused, don't switch to a browser User-Agent; raise it with the owner.
 
 **Out of scope:** CloudFront 403 handling beyond raising `Blocked` (F09 decides where Gymshark runs).
 
 **Steps**
 
-1. **F05a** Capture fixtures: 3 product pages (including Light Hold Shorts and one with recommended products), plus a copy with `__NEXT_DATA__` removed. Review only for cookies, tokens and personal data.
+1. **F05a** Capture fixtures: 3 product pages (including Light Hold Shorts and one with recommended products), plus a copy with `__NEXT_DATA__` removed. Review only for cookies, tokens and personal data. Done 2026-12-04: every page has recommended products; customer reviews and an analytics key removed (`evals/fixtures/gymshark/README.md`). Found: per-size and ld+json prices are whole numbers (15 for 15.20), so read `product.price`.
 2. **F05b** `GymsharkAdapter` reading `__NEXT_DATA__`, matched by handle and size, with tests.
 3. **F05c** The ld+json fallback with its warning, and the fallback test.
 4. **[setup]** One manual live check.
