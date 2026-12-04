@@ -13,3 +13,16 @@ paths = [
   '''(^|/)__pycache__/''',
   '''(^|/)(dist|build)/''',
 ]
+
+[[allowlists]]
+# Confirmed false positive (F05a, owner-approved 2026-12-04): Gymshark product
+# pages group colours under a "consolidationKey" slug such as
+# "lift-seamless-2.0-mid-rise-leggings__black"; its digits trip generic-api-key.
+# Only that exact key (anchored), only a product-slug__colour value (colour is
+# letters and hyphens), only for that one rule.
+description = "Gymshark consolidationKey product slugs"
+targetRules = ["generic-api-key"]
+regexTarget = "match"
+regexes = [
+  '''^consolidationKey"\s*:\s*"[a-z0-9]+(?:[.-][a-z0-9]+)*__[a-z]+(?:-[a-z]+)*"$''',
+]
