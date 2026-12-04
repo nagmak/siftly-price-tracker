@@ -14,7 +14,7 @@ Saved public product pages for the Gymshark adapter tests (F05). Tests never cal
 - The product is at `props.pageProps.productData.product` in `__NEXT_DATA__`: `handle`, `price`, `compareAtPrice` (number or null), and `availableSizes[]` with `size` (lowercase) and `inStock`. The currency is on the colour variants (`currencyCode: "CAD"`), not on `product`.
 - **Per-size `price` in `availableSizes[]` is truncated to a whole number** (15 for 15.20, 32 for 32.50). Read the price from `product.price`, never from the size.
 - `productData.variants[]` are the product's *other colours*, each with its own `handle` and prices. `productData.recommendations` (`youMightLike`, `weRecommend`, `category`, `colour`) and `getTheLookProducts` hold other products' prices too, so always match on `handle`.
-- **ld+json** (`ProductGroup` → `hasVariant[]` → `offers`): one variant per size with `priceCurrency`, `availability` (`InStock` / `OutOfStock`), and **`price` also truncated to a whole number**. It has no compare-at price. The exact price appears elsewhere in the HTML: `<meta name="twitter:data1" content="$15.20">` and the visible price `<div>$15.20</div>`.
+- **ld+json** (`ProductGroup` → `hasVariant[]` → `offers`): one variant per size with `priceCurrency`, `availability` (`InStock` / `OutOfStock`), and **`price` also truncated to a whole number**. It has no compare-at price. The exact price appears elsewhere in the HTML: `<meta name="twitter:data1" content="$15.20">` (after `twitter:label1` = `Price`) and the visible price `<div>$15.20</div>`. The F05c fallback reads the meta tag.
 
 ## How they were captured and cleaned
 
