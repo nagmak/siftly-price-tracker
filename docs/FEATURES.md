@@ -284,7 +284,7 @@ with no live calls.
 
 - `tracker/adapters/gymshark.py` implementing `StoreAdapter`.
 - Fetch the HTML product page (`accept="text/html"`); Gymshark's `.json` feed returns 403, so don't use it.
-- Find the product in `__NEXT_DATA__` by its handle, not the first `price` in the page (the page also holds recommended products). Read `price` and `compareAtPrice` per variant; note the JSON path in a code comment.
+- Find the product in `__NEXT_DATA__` by its handle, not the first `price` in the page (the page also holds recommended products). Read the product-level `price` and `compareAtPrice` (`productData.product`), the watched size's `inStock` from `availableSizes`, and the currency from the product's own entry in `productData.variants` (Gymshark's "variants" are other colours, each with its own handle); never the per-size `price`, which is truncated. The JSON paths are in the module docstring.
 - If `__NEXT_DATA__` is missing or its shape changed, fall back and log a warning: the price from the `twitter:data1` meta tag (used only when `twitter:label1` is `Price`; whole dollars drop the cents, so accept `$15.20`, `$72` and `$1,234.00`; F05c tests `$72` by removing `__NEXT_DATA__` from the Vital fixture in the test), currency and the watched size's availability from ld+json (`ProductGroup` → `hasVariant` → `offers`). Never ld+json's `price`: it's a whole number (15 for 15.20). The fallback has no compare-at price, so `compare_at_cents` is `None`. A missing or unreadable meta price is a `ParseError`; a currency other than `stores.yaml`'s is a `ParseError` too.
 - Save 3 product pages to `evals/fixtures/gymshark/`, including the Light Hold Shorts page (sale: 15.20, was 38.00). Capture them with the same honest User-Agent as `tracker/http.py`, never a browser one.
 - Fetches go through `tracker/http.py` (F04d), which sends the honest `User-Agent: price-checker/0.1 (personal use)`. On 2026-12-04 ca.gymshark.com answered it with 200 for `robots.txt` and three product pages (F05a capture, owner's OK). If it's ever refused, don't switch to a browser User-Agent; raise it with the owner.
@@ -294,7 +294,7 @@ with no live calls.
 **Steps**
 
 1. **F05a** Capture fixtures: 3 product pages (including Light Hold Shorts and one with recommended products), plus a copy with `__NEXT_DATA__` removed. Review only for cookies, tokens and personal data. Done 2026-12-04: every page has recommended products; customer reviews and an analytics key removed (`evals/fixtures/gymshark/README.md`). Found: per-size and ld+json prices are whole numbers (15 for 15.20), so read `product.price`.
-2. **F05b** `GymsharkAdapter` reading `__NEXT_DATA__`, matched by handle and size, with tests.
+2. **F05b** `GymsharkAdapter` reading `__NEXT_DATA__`, matched by handle and size, with tests. Done 2026-12-04: a page without `__NEXT_DATA__` is a `ParseError` until F05c; a missing currency is a `ParseError` (stricter than Shopify) so F05c can fall back.
 3. **F05c** The fallback (meta-tag price, ld+json currency and stock) with its warning, and the fallback test.
 4. **[setup]** One manual live check.
 
