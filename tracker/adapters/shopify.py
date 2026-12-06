@@ -58,6 +58,10 @@ class ShopifyAdapter:
         if currency is not None and currency != self.config.currency:
             raise ParseError(f"{url}: price currency is not {self.config.currency}")
         price = _cents(variant, "price", url)
+        # null means "no sale"; a missing key means the response changed, so it must not
+        # silently read as "no sale".
+        if "compare_at_price" not in variant:
+            raise ParseError(f"{url}: variant field 'compare_at_price' is missing")
         compare_at = _cents(variant, "compare_at_price", url, optional=True)
         return Observation(
             item_id=item.id,
