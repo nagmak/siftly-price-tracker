@@ -191,6 +191,13 @@ def _with_variant_field(key: str, value: Any) -> dict[str, Any]:
     return body
 
 
+def _without_variant_field(key: str) -> dict[str, Any]:
+    body = real_json()
+    for v in body["product"]["variants"]:
+        del v[key]
+    return body
+
+
 def _without_product_field(key: str) -> dict[str, Any]:
     body = copy.deepcopy(real_json())
     del body["product"][key]
@@ -214,6 +221,8 @@ def _without_product_field(key: str) -> dict[str, Any]:
         (_with_variant_field("price", "1e30"), "'price' is not a price"),
         (_with_variant_field("price", "99999999999.00"), "'price' is not a price"),
         (_with_variant_field("compare_at_price", 60), "'compare_at_price' is not a price"),
+        # A dropped key is a changed response, not "no sale" (only null means that).
+        (_without_variant_field("compare_at_price"), "'compare_at_price' is missing"),
         (_with_variant_field("price_currency", "USD"), "price currency is not CAD"),
     ],
 )
