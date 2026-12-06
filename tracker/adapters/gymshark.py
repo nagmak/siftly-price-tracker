@@ -16,13 +16,13 @@ the look"), so nothing is read outside the viewed product and its own variant
 entry. `availableSizes[].price` is truncated to whole dollars (15 for 15.20) and
 is never used.
 
-Fallback, with a warning, when the `__NEXT_DATA__` structure is gone: no
-`__NEXT_DATA__`, or no `props` / `pageProps` / `productData` / `product`, or no
-`variants`, or no entry for the viewed handle, or no `currencyCode`. A value that
-is present but wrong (a bad price, a missing `compareAtPrice` key, another
-product's handle, another currency, a renamed size key) stays a ParseError: the
-fallback has no compare-at price, so falling back there would quietly read a sale
-as "no sale".
+Fallback, with a warning, only when the viewed product can't be reached: no
+`__NEXT_DATA__`, or `props` / `pageProps` / `productData` / `product` absent or
+null. Anything else that is missing or wrong while `product` is there (a bad
+price, a missing `compareAtPrice` key, another product's handle, no `variants`,
+no currency or another one, a renamed size key, a non-object `product`) stays a
+ParseError: the fallback has no compare-at price, so falling back while a valid
+`compareAtPrice` sits in the page would quietly read a sale as "no sale".
 
     <meta name="twitter:label1" content="Price">    must be "Price"
     <meta name="twitter:data1" content="$15.20">    the price ("$72" for whole dollars)
@@ -95,7 +95,7 @@ class GymsharkAdapter:
     def _from_next_data(self, page: str, item: Item, url: str) -> Observation:
         product_data = _product_data(_next_data(page, url), url)
 
-        product = _as_dict(product_data.get("product"), url, "product", _ShapeChanged)
+        product = _as_dict(product_data.get("product"), url, "product", fall_back_if_missing=True)
         if product.get("handle") != item.handle:
             raise ParseError(f"{url}: page data is for a different product")
         if item.colour is not None and _text(product, "colour", url) != item.colour:
@@ -122,18 +122,17 @@ class GymsharkAdapter:
 
     def _check_currency(self, product_data: dict[str, Any], item: Item, url: str) -> None:
         # Stricter than Shopify, where a missing currency is accepted: here the currency
-        # has a known home, so its absence means the page shape changed (F05c falls back).
+        # has a known home, so its absence means the page shape changed. No fallback: the
+        # product's compareAtPrice is still here, and the fallback would drop it.
         variants = product_data.get("variants")
         if not isinstance(variants, list):
-            raise _ShapeChanged(f"{url}: 'variants' is missing")
+            raise ParseError(f"{url}: 'variants' is missing")
         own = [v for v in variants if isinstance(v, dict) and v.get("handle") == item.handle]
-        if not own:
-            raise _ShapeChanged(f"{url}: no colour entry for the viewed product")
-        if len(own) > 1:
+        if len(own) != 1:
             raise ParseError(f"{url}: {len(own)} colour entries for the viewed product")
         currency = own[0].get("currencyCode")
         if not isinstance(currency, str):
-            raise _ShapeChanged(f"{url}: currency is missing")
+            raise ParseError(f"{url}: currency is missing")
         self._check_currency_is_ours(currency, url)
 
     def _check_currency_is_ours(self, currency: str, url: str) -> None:
@@ -141,7 +140,7 @@ class GymsharkAdapter:
             raise ParseError(f"{url}: price currency is not {self.config.currency}")
 
     def _from_fallback(self, page: str, item: Item, url: str) -> Observation:
-        head = _HeadReader.read(page)
+        head = _PageReader.read(page)
         price = _meta_price(head.metas, url)
         group = _product_group(head.ld_json, item, url)
         if item.colour is not None and _text(group, "color", url) != item.colour:
@@ -163,7 +162,7 @@ class GymsharkAdapter:
         )
 
 
-class _HeadReader(HTMLParser):
+class _PageReader(HTMLParser):
     """Collects `<meta name=... content=...>` values and ld+json script bodies."""
 
     def __init__(self) -> None:
@@ -173,7 +172,7 @@ class _HeadReader(HTMLParser):
         self._in_ld_json = False
 
     @classmethod
-    def read(cls, page: str) -> "_HeadReader":
+    def read(cls, page: str) -> "_PageReader":
         reader = cls()
         reader.feed(page)
         reader.close()
@@ -266,9 +265,9 @@ def _reject_constant(name: str) -> Any:
 
 
 def _product_data(data: dict[str, Any], url: str) -> dict[str, Any]:
-    props = _as_dict(data.get("props"), url, "props", _ShapeChanged)
-    page_props = _as_dict(props.get("pageProps"), url, "pageProps", _ShapeChanged)
-    return _as_dict(page_props.get("productData"), url, "productData", _ShapeChanged)
+    props = _as_dict(data.get("props"), url, "props", fall_back_if_missing=True)
+    page_props = _as_dict(props.get("pageProps"), url, "pageProps", fall_back_if_missing=True)
+    return _as_dict(page_props.get("productData"), url, "productData", fall_back_if_missing=True)
 
 
 def _entries(container: dict[str, Any], key: str, url: str) -> list[dict[str, Any]]:
@@ -334,9 +333,10 @@ def _text(entry: dict[str, Any], key: str, url: str) -> str:
     return value.strip().casefold()
 
 
-def _as_dict(
-    value: Any, url: str, what: str, error: type[ParseError] = ParseError
-) -> dict[str, Any]:
+def _as_dict(value: Any, url: str, what: str, fall_back_if_missing: bool = False) -> dict[str, Any]:
+    """`value` as an object. Absent or null is `_ShapeChanged` when `fall_back_if_missing`."""
+    if value is None and fall_back_if_missing:
+        raise _ShapeChanged(f"{url}: {what!r} is missing")
     if not isinstance(value, dict):
-        raise error(f"{url}: expected a {what} object")
+        raise ParseError(f"{url}: expected a {what} object")
     return value

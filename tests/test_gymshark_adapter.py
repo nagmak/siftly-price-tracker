@@ -261,6 +261,13 @@ def _set_own_currency(value: Any) -> Callable[[dict[str, Any]], None]:
     return edit
 
 
+def _set_field_of_product_data(key: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    def edit(data: dict[str, Any]) -> None:
+        product_data(data)[key] = value
+
+    return edit
+
+
 PRODUCT = ("props", "pageProps", "productData", "product")
 
 
@@ -282,6 +289,12 @@ PRODUCT = ("props", "pageProps", "productData", "product")
         (_rename_size_key, "'size' is missing or not text"),
         (_drop(*PRODUCT, "availableSizes"), "'availableSizes' is missing"),
         (_set_own_currency("USD"), "currency is not CAD"),
+        # Missing while `product` (and its compareAtPrice) is intact: no fallback, which
+        # would drop the compare-at and read a sale as "no sale".
+        (_drop("props", "pageProps", "productData", "variants"), "'variants' is missing"),
+        (_set_field_of_product_data("variants", []), "0 colour entries"),
+        (_set_own_currency(None), "currency is missing"),
+        (_set_field_of_product_data("product", "x"), "expected a product object"),
     ],
 )
 def test_unreadable_page_data_raises_parse_error(
@@ -425,17 +438,13 @@ def test_fallback_reads_every_fixture_like_next_data_minus_compare_at(
 @pytest.mark.parametrize(
     ("edit", "reason"),
     [
-        (_drop(*PRODUCT), "expected a product object"),
-        (_drop("props", "pageProps", "productData"), "expected a productData object"),
-        (_drop("props", "pageProps", "productData", "variants"), "'variants' is missing"),
-        (_set_own_currency(None), "currency is missing"),
-        (
-            lambda data: product_data(data).update(variants=[]),
-            "no colour entry for the viewed product",
-        ),
+        (_drop(*PRODUCT), "'product' is missing"),
+        (_set_field_of_product_data("product", None), "'product' is missing"),
+        (_drop("props", "pageProps", "productData"), "'productData' is missing"),
+        (_drop("props", "pageProps"), "'pageProps' is missing"),
     ],
 )
-def test_missing_next_data_structure_falls_back_with_a_warning(
+def test_unreachable_product_falls_back_with_a_warning(
     edit: Callable[[dict[str, Any]], None], reason: str, caplog: pytest.LogCaptureFixture
 ) -> None:
     with caplog.at_level(logging.WARNING, logger="tracker.adapters.gymshark"):
