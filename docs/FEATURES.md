@@ -295,18 +295,18 @@ with no live calls.
 
 1. **F05a** Capture fixtures: 3 product pages (including Light Hold Shorts and one with recommended products), plus a copy with `__NEXT_DATA__` removed. Review only for cookies, tokens and personal data. Done 2026-12-04: every page has recommended products; customer reviews and an analytics key removed (`evals/fixtures/gymshark/README.md`). Found: per-size and ld+json prices are whole numbers (15 for 15.20), so read `product.price`.
 2. **F05b** `GymsharkAdapter` reading `__NEXT_DATA__`, matched by handle and size, with tests. Done 2026-12-04: a page without `__NEXT_DATA__` is a `ParseError` until F05c; a missing currency is a `ParseError` (stricter than Shopify) so F05c can fall back.
-3. **F05c** The fallback (meta-tag price, ld+json currency and stock) with its warning, and the fallback test.
-4. **[setup]** One manual live check.
+3. **F05c** The fallback (meta-tag price, ld+json currency and stock) with its warning, and the fallback test. Done 2026-12-06: only an unreachable product falls back (no `__NEXT_DATA__`, or `props`/`pageProps`/`productData`/`product` absent or null). Anything missing or wrong while `product` is there (bad price, missing `compareAtPrice` key, another handle, no `variants` or currency, another currency, renamed size key) stays a `ParseError`, because the fallback has no compare-at and would read a sale as "no sale"; this replaces F05b's plan to fall back on a missing currency. The fallback also checks the ld+json `url` is the watched handle; unrecognised ld+json availability is `in_stock = None`.
+4. **[setup]** One manual live check. Done 2026-12-06: one request (honest User-Agent, 200) for Light Hold Shorts; `__NEXT_DATA__` and the fallback both read $15.20 CAD (compare-at $38.00 / none), S and M in stock; the owner confirmed it matches the website.
 
 **Interfaces:** `GymsharkAdapter(StoreAdapter)`, same `fetch(item) -> Observation`.
 
 **Acceptance criteria**
 
-- [ ] Light Hold Shorts fixture returns 1520 cents, compare-at 3800, CAD
-- [ ] Picks the watched size, not the first variant
-- [ ] Ignores prices belonging to recommended products (test with a fixture that has them)
-- [ ] Falls back when `__NEXT_DATA__` is removed from a fixture copy: Light Hold Shorts reads 1520 cents (meta tag), no compare-at, CAD, stock from ld+json
-- [ ] One manual live check matches the website
+- [x] Light Hold Shorts fixture returns 1520 cents, compare-at 3800, CAD
+- [x] Picks the watched size, not the first variant
+- [x] Ignores prices belonging to recommended products (test with a fixture that has them)
+- [x] Falls back when `__NEXT_DATA__` is removed from a fixture copy: Light Hold Shorts reads 1520 cents (meta tag), no compare-at, CAD, stock from ld+json
+- [x] One manual live check matches the website
 
 **Prompt for Claude Code**
 
