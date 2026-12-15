@@ -137,7 +137,7 @@ Postgres on Supabase: LangGraph checkpoints run state there, and the dashboard r
 | `approvals` | id, kind, payload, status, requested_at, decided_at | The human-in-the-loop queue shown in the dashboard |
 | `runs` | id, started_at, finished_at, status, error, model_cost_usd, trace_url | Run health, cost and a link to its Langfuse trace |
 | `run_checkpoints` | run_id, step, state | LangGraph state after each step, so runs resume (F11) |
-| `store_health` | store, consecutive_failures, unhealthy_since | Marks a store unhealthy after 3 failed runs; remembers a 429's retry_after (F06b) |
+| `store_health` | store, consecutive_failures, unhealthy_since, rate_limited_until, updated_at | Marks a store unhealthy after 3 failed runs; remembers a 429's retry_after (F06b) |
 | `eval_runs` | id, ran_at, git_sha, metric, value, target, passed, ci_url | Eval results, so the dashboard can show them (F17, F22) |
 
 ## Agent harness
