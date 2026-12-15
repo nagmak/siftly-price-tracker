@@ -19,6 +19,7 @@ from tracker.models import Item
 from tracker.run import (
     ADAPTERS,
     MAX_ERROR_CHARS,
+    NO_ITEMS_HINT,
     DbRecorder,
     DryRunRecorder,
     RunReport,
@@ -256,7 +257,10 @@ def test_run_with_no_items_succeeds() -> None:
     assert (report.status, report.problems(), report.summary()) == (
         "succeeded",
         None,
-        ["run succeeded: 0 observed"],
+        [
+            "run succeeded: 0 observed",
+            NO_ITEMS_HINT,
+        ],
     )
 
 
