@@ -87,3 +87,12 @@ class Run(_Record):
     error: str | None = None
     model_cost_usd: Decimal | None = Field(default=None, ge=0)
     trace_url: HttpsUrl | None = None
+
+
+class StoreHealth(_Record):
+    """One store's health across runs (F06b). Unhealthy marks and warns only."""
+
+    store: str = Field(min_length=1)
+    consecutive_failures: int = Field(default=0, ge=0)
+    unhealthy_since: UtcDatetime | None = None
+    rate_limited_until: UtcDatetime | None = None  # skip the store until then (a 429)

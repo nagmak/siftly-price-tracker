@@ -1,5 +1,6 @@
 import importlib
 from contextlib import nullcontext
+from datetime import UTC, datetime
 from importlib.metadata import PackageNotFoundError
 from typing import Any
 
@@ -110,13 +111,19 @@ def fake_run_setup(
     seen: dict[str, Any] = {"conn": FakeConn()}
     monkeypatch.setattr("tracker.cli.db.connect", lambda: nullcontext(seen["conn"]))
     monkeypatch.setattr("tracker.cli.db.list_active_items", lambda conn: items)
+    monkeypatch.setattr("tracker.cli.db.rate_limited_stores", lambda conn, now: WAITING)
     monkeypatch.setattr(
         "tracker.cli.CurlFetcher.for_stores",
         lambda stores: seen.setdefault("domains", list(stores)),
     )
 
-    def fake_run(items: list[Item], adapters: dict, recorder: object) -> RunReport:
-        seen.update(items=items, adapters=sorted(adapters), recorder=type(recorder).__name__)
+    def fake_run(items: list[Item], adapters: dict, recorder: object, waiting: dict) -> RunReport:
+        seen.update(
+            items=items,
+            adapters=sorted(adapters),
+            recorder=type(recorder).__name__,
+            waiting=waiting,
+        )
         report = RunReport({"gymshark": StoreReport(observed=len(items))})
         if status != "succeeded":
             report.stores["gymshark"].failures["Blocked"] = 1
@@ -126,6 +133,7 @@ def fake_run_setup(
     return seen
 
 
+WAITING = {"alphalete": datetime(2026, 12, 15, 12, 0, tzinfo=UTC)}
 GS_ITEM = Item(**item_data(id=1, size="s"))
 AL_ITEM = Item(
     **item_data(
@@ -145,6 +153,7 @@ def test_run_records_through_the_database(
     assert seen["items"] == [GS_ITEM, AL_ITEM]
     assert seen["adapters"] == ["alphalete", "gymshark"]
     assert seen["recorder"] == "DbRecorder"
+    assert seen["waiting"] == WAITING  # stores an earlier 429 asked us to leave alone
     assert seen["conn"].read_only is False
     assert capsys.readouterr().out.splitlines() == [
         "run succeeded: 2 observed",
@@ -156,6 +165,7 @@ def test_run_dry_run_opens_a_read_only_connection(monkeypatch: pytest.MonkeyPatc
     seen = fake_run_setup(monkeypatch, [GS_ITEM])
     assert main(["run", "--dry-run"]) == 0
     assert seen["recorder"] == "DryRunRecorder"
+    assert seen["waiting"] == WAITING  # a dry run honours an earlier 429 too
     assert seen["conn"].read_only is True
 
 
