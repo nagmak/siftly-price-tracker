@@ -17,6 +17,7 @@ Personal price tracker for Gymshark and Alphalete that alerts only on real sales
 uv sync                                          # install everything
 uv run siftly --version                          # CLI entry point
 uv run --env-file .env siftly watchlist sync     # copy config/watchlist.yaml into the real database
+uv run --env-file .env siftly run [--dry-run] [--store NAME]   # fetch every active item (live stores: ask the owner first)
 supabase start                                   # local Supabase for tests (Docker Desktop must be running)
 supabase stop                                    # stop it when done (data is kept)
 supabase migration new <name>                    # new schema change in supabase/migrations/ (High tier, add-only)
@@ -43,7 +44,7 @@ CI (`.github/workflows/tests.yml`) runs the same checks on every PR, plus a clea
 **First-time setup on this Mac:** the repo is in iCloud-synced `~/Documents`, and iCloud hides dot-folders, which breaks `.venv` (see [docs/incidents.md](docs/incidents.md)). Keep the venv in an iCloud-excluded folder: `mkdir .venv.nosync && ln -s .venv.nosync .venv && uv sync`. The repo stays in `~/Documents` by the owner's choice, so don't suggest moving it. The incident log lists the side effects to expect (hidden dot-files, `.git` sync risk) and what to do about them.
 
 ## Layout
-- `tracker/`: the installable runtime package: CLI (`cli.py`), config loader, models, data access (`db.py`), watchlist sync, store fetching (`http.py`), store adapters (`adapters/`); later harness, guardrails, rules, notify. It never imports from outside `tracker/` (`tests/test_package.py` checks this).
+- `tracker/`: the installable runtime package: CLI (`cli.py`), config loader, models, data access (`db.py`), watchlist sync, store fetching (`http.py`), store adapters (`adapters/`), the fetch run (`run.py`: loop plus a `Recorder` that owns the commits); later harness, guardrails, rules, notify. It never imports from outside `tracker/` (`tests/test_package.py` checks this).
 - `price_history_mcp/`: the `price-history` MCP server (F10), a thin layer over `tracker/db.py`. Never name a folder or module `mcp`: it would shadow the official `mcp` SDK.
 - `evals/`: golden dataset, judges, fixtures (saved store responses), eval runner.
 - `tests/`: pytest. `tests/conftest.py` holds the shared sample data (`item_data`, `observation_data`) and the `db_conn` fixture: a fresh `siftly_test` database per session, each test rolled back.
