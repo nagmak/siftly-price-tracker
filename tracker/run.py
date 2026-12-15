@@ -69,7 +69,9 @@ class RunReport:
     def status(self) -> FinalRunStatus:
         if not any(s.failures or s.rate_limited for s in self.stores.values()):
             return "succeeded"  # includes a run with no active items
-        return "partial" if self.observed else "failed"
+        failed_stores = sum(1 for s in self.stores.values() if s.failures)
+        # A 429 isn't a failure: a run that read nothing only because of 429s is partial.
+        return "failed" if not self.observed and failed_stores else "partial"
 
     def problems(self) -> str | None:
         """Short per-store summary of what went wrong, for `runs.error`; None if nothing."""

@@ -244,6 +244,13 @@ def test_stores_take_turns_so_their_delays_overlap() -> None:
     ]
 
 
+def test_take_turns_keeps_every_item_once_with_uneven_stores() -> None:
+    fetcher = FakeFetcher()
+    items = numbered([*WATCHLIST[:2], WATCHLIST[2]])  # two gymshark, one alphalete
+    run(items, build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
+    assert fetcher.requests == [gs_url(LIGHT_HOLD), al_url(SOL_FLOW), gs_url(VITAL)]
+
+
 def test_run_with_no_items_succeeds() -> None:
     report = run([], build_adapters(STORES, FakeFetcher()), DryRunRecorder(lambda _: None))
     assert (report.status, report.problems(), report.summary()) == (
@@ -266,9 +273,19 @@ def test_every_adapter_name_stores_yaml_allows_has_a_class() -> None:
 
 def test_adapter_errors_are_all_caught_per_item() -> None:
     # Every AdapterError subclass is isolated to its item; only other exceptions stop a run.
+    # RateLimited (a Blocked subclass) has its own tests above.
     for error in AdapterError.__subclasses__():
         fetcher = FakeFetcher({gs_url(LIGHT_HOLD): error("x")})
         report = run(
             numbered(WATCHLIST[:1]), build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None)
         )
         assert report.status == "failed"
+        assert report.stores["gymshark"].failures == {error.__name__: 1}
+
+
+def test_a_run_that_only_hit_429s_is_partial_not_failed() -> None:
+    fetcher = FakeFetcher({al_url(SOL_FLOW): RateLimited("429")})
+    items = numbered([i for i in WATCHLIST if i.store == "alphalete"])
+    report = run(items, build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
+    assert (report.observed, report.status) == (0, "partial")
+    assert report.problems() == "alphalete: 0 observed, rate limited (429), 1 skipped"

@@ -337,8 +337,8 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 **Steps**
 
-1. **F06a** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store. Done 2026-12-14 (`tracker/run.py`): stores take turns so their delays overlap; each observation is committed as it lands; `runs.error` holds a per-store summary of error class names and counts (never store text); status `succeeded` (no failures or 429s), `partial`, or `failed` (nothing read), and an unexpected error closes the run as `failed`. Exit code 1 only for `failed`. `--dry-run` uses a read-only connection.
-2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row, and remembering a 429's `retry_after` so later runs skip the store until it passes.
+1. **F06a** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store. Done 2026-12-14 (`tracker/run.py`): stores take turns so their delays overlap; each observation is committed as it lands; `runs.error` holds a per-store summary of error class names and counts (never store text); status `succeeded` (no failures or 429s), `failed` (nothing read and something failed), else `partial` (so 429s alone are never `failed`); an unexpected error closes the run as `failed`. Exit code 1 only for `failed`. `--dry-run` uses a read-only connection.
+2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row, remembering a 429's `retry_after` so later runs skip the store until it passes, and closing any run left `running` by a killed process (older than a few hours) as `failed` at the start of the next run.
 3. **F06c** Shopify batch read: `/products.json?limit=250&page=N` read once per run for all of a store's watched items, stock from each variant's `available` flag, per-item `.json` as the fallback for items not found. Save a trimmed fixture of the feed (owner's OK for the live request).
 
 **Interfaces**
