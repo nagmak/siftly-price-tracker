@@ -154,6 +154,7 @@ class DbRecorder:
         self.commit = commit if commit is not None else conn.commit
         self.now = now
         self.run_id: int | None = None
+        self._finishing = False  # finish() has written but not yet committed
 
     def start(self) -> None:
         stale = db.close_stale_runs(self.conn, started_before=self.now() - STALE_RUN_AGE)
@@ -169,6 +170,7 @@ class DbRecorder:
     def finish(self, report: RunReport) -> None:
         if self.run_id is None:
             raise RuntimeError("finish() before start()")
+        self._finishing = True
         db.finish_run(self.conn, self.run_id, report.status, report.problems())
         now = self.now()
         for name, store in sorted(report.stores.items()):
@@ -184,13 +186,18 @@ class DbRecorder:
                     health.consecutive_failures,
                 )
         self.commit()  # the run's status and every store's health land together
+        self._finishing = False
 
     def abort(self, exc: BaseException) -> None:
         """Close the run as failed after an unexpected error; never leave it 'running'."""
         if self.run_id is None:
             return
-        if self.conn.info.transaction_status == TransactionStatus.INERROR:
-            self.conn.rollback()  # a failed statement; observations were committed already
+        if self._finishing or self.conn.info.transaction_status == TransactionStatus.INERROR:
+            # A failed statement, or finish() stopped before its commit (e.g. Ctrl-C):
+            # undo its half-written status and health. Observations were committed one
+            # by one, so nothing read is lost.
+            self.conn.rollback()
+            self._finishing = False
         db.finish_run(self.conn, self.run_id, "failed", f"stopped by {type(exc).__name__}")
         self.commit()
 
@@ -220,6 +227,7 @@ def next_health(
     old: StoreHealth | None, store: str, report: StoreReport, now: datetime
 ) -> StoreHealth:
     """The store's health after this run's `report` (rules in the module docstring)."""
+    now = now.astimezone(UTC)  # model_copy doesn't validate, so normalise here
     health = old or StoreHealth(store=store)
     if report.outcome == "success":
         health = health.model_copy(update={"consecutive_failures": 0, "unhealthy_since": None})

@@ -118,7 +118,7 @@ P0 is needed for the Phase 1 MVP; P1 makes it a showcase; P2 is polish.
 | Area | Requirement |
 | --- | --- |
 | Politeness | One request per watched product per run, at least 5 s between requests to the same domain, at most 2 runs a day. Respect robots.txt. Personal use only. |
-| Reliability | 3 retries with backoff per request. A store that fails 3 runs in a row is marked unhealthy and you get one notice. |
+| Reliability | 3 retries with backoff per request. A store that fails 3 runs in a row is marked unhealthy (F06b logs a warning each run; a one-time notice comes with alerts). |
 | Cost | Target under $0.10 of model usage per run. Agents run only when a price changed; unchanged prices never reach an agent. |
 | Safety | The fetch layer allows network access only to stores in `stores.yaml`. Agents write only through MCP tools. Alerts require a verifier approval flag. Scraped text never reaches an agent unfiltered. |
 | Secrets | Database URL, API keys and email credentials live in environment variables or GitHub Secrets, never in the repo. |

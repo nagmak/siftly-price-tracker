@@ -68,6 +68,19 @@ def test_store_side_errors_fail_a_run_watchlist_errors_dont(
     assert gymshark_report(error).outcome == outcome
 
 
+def test_a_store_side_error_then_a_429_still_fails_the_run() -> None:
+    # The owner's rule as written (2026-12-14): nothing read + a store-side error = failed,
+    # even when a 429 follows; the 429 also sets the wait.
+    fetcher = FakeFetcher(
+        {gs_url(LIGHT_HOLD): Unavailable("503"), gs_url(VITAL): RateLimited("429", retry_after=60)}
+    )
+    report = run(
+        numbered(WATCHLIST), build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None)
+    )
+    gymshark = report.stores["gymshark"]
+    assert (gymshark.outcome, gymshark.rate_limited) == ("failure", True)
+
+
 def test_any_observation_makes_the_run_a_success() -> None:
     fetcher = FakeFetcher({gs_url(LIGHT_HOLD): Blocked("403")})  # Vital still reads
     report = run(
@@ -181,6 +194,12 @@ def test_a_429_makes_later_runs_skip_the_store_until_it_passes(
 
     # Once the wait has passed, the store is fetched again.
     assert db.rate_limited_stores(db_conn, NOW + timedelta(minutes=11)) == {}
+
+
+def test_a_429_without_retry_after_sets_no_wait(db_conn: psycopg.Connection) -> None:
+    db_run(db_conn, FakeFetcher({al_url(SOL_FLOW): RateLimited("429")}))
+    assert health_rows(db_conn)["alphalete"] == [0, None, None]
+    assert db.rate_limited_stores(db_conn, NOW) == {}
 
 
 def test_only_stores_that_ran_get_health(db_conn: psycopg.Connection) -> None:

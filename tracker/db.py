@@ -159,15 +159,21 @@ def close_stale_runs(conn: psycopg.Connection[Any], started_before: datetime) ->
     return cur.rowcount
 
 
-def get_store_health(conn: psycopg.Connection[Any], store: str) -> StoreHealth | None:
-    """The store's health row, locked until the transaction ends; None if it has none."""
+def get_store_health(conn: psycopg.Connection[Any], store: str) -> StoreHealth:
+    """The store's health row (a fresh one if it had none), locked until the transaction
+    ends. Writes: only call it on a real run."""
+    # Create the row first so FOR UPDATE always has a row to lock: two overlapping
+    # runs then queue here instead of both starting from "no row".
+    conn.execute(
+        "INSERT INTO store_health (store) VALUES (%s) ON CONFLICT (store) DO NOTHING", (store,)
+    )
     with conn.cursor(row_factory=dict_row) as cur:
         row = cur.execute(
             "SELECT store, consecutive_failures, unhealthy_since, rate_limited_until"
             " FROM store_health WHERE store = %s FOR UPDATE",
             (store,),
         ).fetchone()
-    return None if row is None else StoreHealth.model_validate(row)
+    return StoreHealth.model_validate(row)
 
 
 def save_store_health(conn: psycopg.Connection[Any], health: StoreHealth) -> None:

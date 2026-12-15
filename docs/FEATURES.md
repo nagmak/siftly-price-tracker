@@ -226,7 +226,7 @@ F02 data-access functions. Target prices are converted to integer cents.
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403), `RateLimited` (429, a `Blocked` carrying Retry-After), `Unavailable` (5xx, timeout, connection error: the only one retried), `VariantMissing`, `ParseError` (price unreadable, wrong shape, not JSON, or over the 5 MB body cap). Bad or non-allowlisted URLs raise a plain, non-retryable `AdapterError`; error messages never include text the store sent.
 - Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale `.json` copy (price fields only). Replace it with a real capture at the next sale.
 
-**Out of scope:** counting 429s toward store health (F06), other Shopify stores (config only, later).
+**Out of scope:** other Shopify stores (config only, later). 429s never count toward store health (F06b).
 
 **Steps**
 
