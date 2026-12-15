@@ -38,6 +38,9 @@ ADAPTERS: dict[str, Callable[[Store, Fetcher], StoreAdapter]] = {
     "shopify": ShopifyAdapter,
 }
 MAX_ERROR_CHARS = 1000
+NO_ITEMS_HINT = (
+    "  no active items: add some to config/watchlist.yaml, then run `siftly watchlist sync`"
+)
 
 
 @dataclass
@@ -84,6 +87,8 @@ class RunReport:
 
     def summary(self) -> list[str]:
         head = f"run {self.status}: {self.observed} observed"
+        if not self.stores:
+            return [head, NO_ITEMS_HINT]
         return [head] + [f"  {name}: {r.summary()}" for name, r in sorted(self.stores.items())]
 
 

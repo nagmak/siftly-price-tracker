@@ -19,6 +19,7 @@ from tracker.models import Item
 from tracker.run import (
     ADAPTERS,
     MAX_ERROR_CHARS,
+    NO_ITEMS_HINT,
     DbRecorder,
     DryRunRecorder,
     RunReport,
@@ -256,7 +257,10 @@ def test_run_with_no_items_succeeds() -> None:
     assert (report.status, report.problems(), report.summary()) == (
         "succeeded",
         None,
-        ["run succeeded: 0 observed"],
+        [
+            "run succeeded: 0 observed",
+            NO_ITEMS_HINT,
+        ],
     )
 
 
@@ -289,3 +293,4 @@ def test_a_run_that_only_hit_429s_is_partial_not_failed() -> None:
     report = run(items, build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
     assert (report.observed, report.status) == (0, "partial")
     assert report.problems() == "alphalete: 0 observed, rate limited (429), 1 skipped"
+    assert NO_ITEMS_HINT not in report.summary()  # the hint is only for "no items at all"

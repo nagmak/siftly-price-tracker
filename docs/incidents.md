@@ -19,3 +19,12 @@ Why things look odd here, so nobody chases it again:
 - **Any new virtualenv will break the same way** unless it sits in a `*.nosync` folder. Recreate it with the setup step in CLAUDE.md, never a plain `uv venv` / `.venv`.
 - **`.git` is synced by iCloud.** iCloud syncing a live `.git` can corrupt it, especially across two Macs or with "Optimize Mac Storage" offloading files. Mitigation: push to GitHub often, so GitHub is the backup. If git reports a corrupt object or a missing ref, don't repair it in place: re-clone from GitHub, then copy over uncommitted work.
 - **Odd duplicates** like `file 2.py` or `index 2` inside `.git` are iCloud sync conflicts. Treat them as a corruption warning (see above).
+
+## 2026-12-14 · `tenant/user postgres.<ref> not found` (Supabase project paused)
+
+- **What happened:** the first real `siftly run --dry-run` failed with `FATAL: (ENOTFOUND) tenant/user postgres.<ref> not found` from `aws-0-us-west-2.pooler.supabase.com`, which looks like a wrong host or user.
+- **Cause:** the free-tier Supabase project had paused itself after about 7 days without database activity (last use: the watchlist sync, around 2026-12-04). A paused project disappears from the connection pooler. `supabase projects list` showed it as `INACTIVE`.
+- **Commit that caused it:** none; hosting only. No data was lost.
+- **Fix:** restore the project in the Supabase dashboard (a few minutes), then rerun. A project paused for more than 90 days can't be restored, only downloaded as a backup.
+- **Layer that should have caught it:** none yet. Scheduled runs (F09, twice a day) will keep the project awake; until then, expect to restore it after a week-long break. Check with `supabase projects list` before suspecting `DATABASE_URL`. Proposed layer: when connecting fails with `tenant/user ... not found`, the CLI adds "the Supabase project may be paused; check `supabase projects list`".
+- **Also found:** the restored database had no active items, so the run printed `run succeeded: 0 observed`. `siftly run` now adds a hint pointing at `config/watchlist.yaml` and `siftly watchlist sync`.
