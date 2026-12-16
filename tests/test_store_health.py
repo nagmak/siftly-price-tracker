@@ -237,3 +237,58 @@ def test_a_real_run_closes_runs_left_running_by_a_killed_process(
         ).fetchall()
     )
     assert statuses == {killed: "failed", still_going: "running"}
+
+
+# --- abort() never hides the real error (fake connection: these paths need real commits) ---
+
+
+class FlakyConn:
+    """Stands in for a psycopg connection whose commit, then rollback, fail."""
+
+    class info:  # noqa: N801 (mirrors psycopg's attribute)
+        transaction_status = None
+
+    def __init__(self, on_commit: BaseException, on_rollback: BaseException | None = None):
+        self.on_commit, self.on_rollback = on_commit, on_rollback
+        self.commits = 0
+
+    def commit(self) -> None:
+        self.commits += 1
+        if self.commits > 1:  # the start() commit succeeds; finish()'s commit fails
+            raise self.on_commit
+
+    def rollback(self) -> None:
+        if self.on_rollback is not None:
+            raise self.on_rollback
+
+
+@pytest.fixture
+def fake_db(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Replaces the db functions DbRecorder calls; returns the finish_run calls made."""
+    calls: list[str] = []
+
+    def finish_run(conn: object, run_id: int, status: str, error: str | None = None) -> None:
+        calls.append(status)
+        if len(calls) > 1:  # finish() already closed the run
+            raise LookupError(f"run {run_id} not found or already finished")
+
+    monkeypatch.setattr("tracker.run.db.close_stale_runs", lambda conn, started_before: 0)
+    monkeypatch.setattr("tracker.run.db.start_run", lambda conn: 1)
+    monkeypatch.setattr("tracker.run.db.finish_run", finish_run)
+    return calls
+
+
+def test_a_dead_connection_during_finish_raises_its_own_error(fake_db: list[str]) -> None:
+    conn = FlakyConn(
+        on_commit=psycopg.OperationalError("server closed the connection"),
+        on_rollback=psycopg.OperationalError("connection is closed"),
+    )
+    with pytest.raises(psycopg.OperationalError, match="server closed the connection"):
+        run([], {}, DbRecorder(conn, now=lambda: NOW))  # type: ignore[arg-type]
+
+
+def test_ctrl_c_after_finish_committed_still_raises_the_interrupt(fake_db: list[str]) -> None:
+    conn = FlakyConn(on_commit=KeyboardInterrupt())  # the run row is already closed
+    with pytest.raises(KeyboardInterrupt):
+        run([], {}, DbRecorder(conn, now=lambda: NOW))  # type: ignore[arg-type]
+    assert fake_db == ["succeeded", "failed"]  # abort() tried to close it, found it closed

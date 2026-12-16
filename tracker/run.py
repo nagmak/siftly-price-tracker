@@ -189,17 +189,25 @@ class DbRecorder:
         self._finishing = False
 
     def abort(self, exc: BaseException) -> None:
-        """Close the run as failed after an unexpected error; never leave it 'running'."""
+        """Try to close the run as failed after an unexpected error. Best effort: if
+        that fails too, log it and let the caller re-raise the original error; the
+        next real run's stale sweep closes the run 6 hours later."""
         if self.run_id is None:
             return
-        if self._finishing or self.conn.info.transaction_status == TransactionStatus.INERROR:
-            # A failed statement, or finish() stopped before its commit (e.g. Ctrl-C):
-            # undo its half-written status and health. Observations were committed one
-            # by one, so nothing read is lost.
-            self.conn.rollback()
+        try:
+            if self._finishing or self.conn.info.transaction_status == TransactionStatus.INERROR:
+                # A failed statement, or finish() stopped before its commit (e.g. Ctrl-C):
+                # undo its half-written status and health. Observations were committed
+                # one by one, so nothing read is lost.
+                self.conn.rollback()
+            db.finish_run(self.conn, self.run_id, "failed", f"stopped by {type(exc).__name__}")
+            self.commit()
+        except (psycopg.Error, LookupError) as cleanup:
+            # psycopg.Error: the connection is gone. LookupError: finish() had already
+            # committed, so the run is closed with its real status.
+            log.warning("run %d: not closed as failed (%s)", self.run_id, type(cleanup).__name__)
+        finally:
             self._finishing = False
-        db.finish_run(self.conn, self.run_id, "failed", f"stopped by {type(exc).__name__}")
-        self.commit()
 
 
 class DryRunRecorder:
