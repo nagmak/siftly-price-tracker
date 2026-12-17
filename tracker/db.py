@@ -13,12 +13,13 @@ for it, and the database refuses all three (trigger in the initial migration).
 """
 
 import os
+from datetime import datetime
 from typing import Any, Literal
 
 import psycopg
 from psycopg.rows import dict_row
 
-from tracker.models import Item, Observation
+from tracker.models import Item, Observation, StoreHealth
 
 FinalRunStatus = Literal["succeeded", "partial", "failed"]
 
@@ -144,3 +145,58 @@ def finish_run(
     )
     if cur.rowcount != 1:
         raise LookupError(f"run {run_id} not found or already finished")
+
+
+def close_stale_runs(conn: psycopg.Connection[Any], started_before: datetime) -> int:
+    """Close runs still 'running' that started before `started_before` (a killed
+    process) as failed. Returns how many were closed."""
+    cur = conn.execute(
+        "UPDATE runs SET finished_at = now(), status = 'failed',"
+        " error = 'abandoned: still running hours later (process killed?)'"
+        " WHERE finished_at IS NULL AND started_at < %s",
+        (started_before,),
+    )
+    return cur.rowcount
+
+
+def get_store_health(conn: psycopg.Connection[Any], store: str) -> StoreHealth:
+    """The store's health row (a fresh one if it had none), locked until the transaction
+    ends. Writes: only call it on a real run."""
+    # Create the row first so FOR UPDATE always has a row to lock: two overlapping
+    # runs then queue here instead of both starting from "no row".
+    conn.execute(
+        "INSERT INTO store_health (store) VALUES (%s) ON CONFLICT (store) DO NOTHING", (store,)
+    )
+    with conn.cursor(row_factory=dict_row) as cur:
+        row = cur.execute(
+            "SELECT store, consecutive_failures, unhealthy_since, rate_limited_until"
+            " FROM store_health WHERE store = %s FOR UPDATE",
+            (store,),
+        ).fetchone()
+    return StoreHealth.model_validate(row)
+
+
+def save_store_health(conn: psycopg.Connection[Any], health: StoreHealth) -> None:
+    conn.execute(
+        """
+        INSERT INTO store_health (store, consecutive_failures, unhealthy_since,
+                                  rate_limited_until, updated_at)
+        VALUES (%(store)s, %(consecutive_failures)s, %(unhealthy_since)s,
+                %(rate_limited_until)s, now())
+        ON CONFLICT (store) DO UPDATE SET
+            consecutive_failures = EXCLUDED.consecutive_failures,
+            unhealthy_since = EXCLUDED.unhealthy_since,
+            rate_limited_until = EXCLUDED.rate_limited_until,
+            updated_at = now()
+        """,
+        health.model_dump(),
+    )
+
+
+def rate_limited_stores(conn: psycopg.Connection[Any], now: datetime) -> dict[str, datetime]:
+    """Stores a 429 asked us to leave alone until a time after `now`. Read-only."""
+    rows = conn.execute(
+        "SELECT store, rate_limited_until FROM store_health WHERE rate_limited_until > %s",
+        (now,),
+    ).fetchall()
+    return dict(rows)

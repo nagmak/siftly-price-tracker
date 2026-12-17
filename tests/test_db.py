@@ -198,5 +198,22 @@ def test_row_level_security_on_every_table(db_conn: Conn) -> None:
         "SELECT relname, relrowsecurity FROM pg_class"
         " WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' ORDER BY relname"
     ).fetchall()
-    assert {name for name, _ in rows} == {"alerts", "approvals", "items", "observations", "runs"}
+    assert {name for name, _ in rows} == {
+        "alerts",
+        "approvals",
+        "items",
+        "observations",
+        "runs",
+        "store_health",
+    }
     assert all(rls for _, rls in rows), rows
+
+
+def test_api_roles_have_no_table_privileges(db_conn: Conn) -> None:
+    rows = db_conn.execute(
+        "SELECT r.rolname, c.relname FROM pg_class c CROSS JOIN pg_roles r"
+        " WHERE c.relnamespace = 'public'::regnamespace AND c.relkind = 'r'"
+        " AND r.rolname IN ('anon', 'authenticated')"
+        " AND has_table_privilege(r.oid, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')"
+    ).fetchall()
+    assert rows == []

@@ -3,6 +3,7 @@
 import argparse
 import logging
 import sys
+from datetime import UTC, datetime
 
 import psycopg
 
@@ -91,9 +92,10 @@ def fetch_run(dry_run: bool = False, store: str | None = None) -> int:
             if dry_run:
                 conn.read_only = True  # the database itself refuses writes
             items = [i for i in db.list_active_items(conn) if store is None or i.store == store]
+            waiting = db.rate_limited_stores(conn, datetime.now(UTC))  # read-only
             adapters = build_adapters(stores, CurlFetcher.for_stores(stores))
             recorder = DryRunRecorder() if dry_run else DbRecorder(conn)
-            report = run(items, adapters, recorder)
+            report = run(items, adapters, recorder, waiting)
     except (RuntimeError, psycopg.Error) as exc:  # no DATABASE_URL, no curl, database down
         print(f"run failed: {exc}", file=sys.stderr)
         return 1

@@ -226,7 +226,7 @@ F02 data-access functions. Target prices are converted to integer cents.
 - Errors are typed (all subclass `AdapterError`): `NotFound` (404, 410, or any redirect: redirects aren't followed, so a request can't leave the allowlisted domain), `Blocked` (403), `RateLimited` (429, a `Blocked` carrying Retry-After), `Unavailable` (5xx, timeout, connection error: the only one retried), `VariantMissing`, `ParseError` (price unreadable, wrong shape, not JSON, or over the 5 MB body cap). Bad or non-allowlisted URLs raise a plain, non-retryable `AdapterError`; error messages never include text the store sent.
 - Save responses to `evals/fixtures/alphalete/`: on sale, full price, and a sold-out variant. Captured 2026-12-02 with no sale running: one real product (`.json` full price; `.js` with sold-out sizes) plus a labelled synthetic on-sale `.json` copy (price fields only). Replace it with a real capture at the next sale.
 
-**Out of scope:** counting 429s toward store health (F06), other Shopify stores (config only, later).
+**Out of scope:** other Shopify stores (config only, later). 429s never count toward store health (F06b).
 
 **Steps**
 
@@ -338,7 +338,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 **Steps**
 
 1. **F06a** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store. Done 2026-12-14 (`tracker/run.py`): stores take turns so their delays overlap; each observation is committed as it lands; `runs.error` holds a per-store summary of error class names and counts (never store text); status `succeeded` (no failures or 429s), `failed` (nothing read and something failed), else `partial` (so 429s alone are never `failed`); an unexpected error closes the run as `failed`. Exit code 1 only for `failed`. `--dry-run` uses a read-only connection.
-2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row, remembering a 429's `retry_after` so later runs skip the store until it passes, and closing any run left `running` by a killed process (older than a few hours) as `failed` at the start of the next run.
+2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row, remembering a 429's `retry_after` so later runs skip the store until it passes, and closing any run left `running` by a killed process (older than a few hours) as `failed` at the start of the next run. Done 2026-12-15 (owner's rules, 2026-12-14): a store fails a run only when it read nothing and had a store-side error (Blocked, Unavailable, ParseError); NotFound, VariantMissing and 429s change nothing; any observation resets. Unhealthy warns but the store is still fetched (skipping it is F11's planner). The 429 wait is capped at 24 h and honoured by dry runs too; the stale sweep closes runs `running` for 6+ hours. Deploy: `supabase db push --remote` before the first run of this code.
 3. **F06c** Shopify batch read: `/products.json?limit=250&page=N` read once per run for all of a store's watched items, stock from each variant's `available` flag, per-item `.json` as the fallback for items not found. Save a trimmed fixture of the feed (owner's OK for the live request).
 
 **Interfaces**
