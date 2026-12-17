@@ -319,27 +319,42 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 ## F06 · Fetch run and observation recording
 
-**Goal:** `siftly run` fetches every active item once, politely, records each observation, and logs the run's health.
+**Goal:** you run `siftly run`, and it reads every watched item once, saves each price, and records how the run went, so later features (F07 onward) have a price history to judge sales against. One store failing never stops the others.
 
 **Depends on:** F04, F05 · **Week:** 2 · **Size:** 1–2 sessions
 
-**Scope**
-
-- `siftly run` opens a row in `runs`, loads active items, routes each to its store's adapter, records observations, and closes the run with a status.
-- The fetch layer already exists (`tracker/http.py`, F04d): domain allowlist, `delay_seconds` plus jitter per domain, retries with backoff (timeouts and 5xx only), and 429 handling (`RateLimited`: that store is skipped for the rest of the run). `siftly run` builds one `CurlFetcher.for_stores(...)` per run and passes it to every adapter.
-- Store-wide read for Shopify stores, tested 2026-12-14 (one live request; robots.txt allows it; a first try on 2026-12-06 got 429): `/products.json?limit=250&page=N` lists 250 products per page (Alphalete has at least 2 pages) with `price`, `compare_at_price`, and a per-variant `available` flag that is real stock (better than the `inventory-instock` tags). So F06a stays per-item, and F06c adds the batch read; it pays off once more items are watched than the store has pages, and needs fewer requests against Alphalete's quick 429s.
-- F06a records a 429 in the run but doesn't count it as a store failure. F06b stores `retry_after` and skips the store in later runs until it passes.
-- One store failing never stops the others; failures are counted per store, and a store failing 3 runs in a row is marked unhealthy.
-- `--dry-run` fetches and prints without writing to the database.
-- `--store <name>` runs only one store (F09 needs it if Gymshark has to run on your machine).
-
-**Out of scope:** deciding whether a change matters (F07), parallel execution (F11).
-
 **Steps**
 
-1. **F06a** `siftly run` with `--dry-run` and `--store`: open and close the run row, route items to adapters, record observations, isolate a failing store. Done 2026-12-14 (`tracker/run.py`): stores take turns so their delays overlap; each observation is committed as it lands; `runs.error` holds a per-store summary of error class names and counts (never store text); status `succeeded` (no failures or 429s), `failed` (nothing read and something failed), else `partial` (so 429s alone are never `failed`); an unexpected error closes the run as `failed`. Exit code 1 only for `failed`. `--dry-run` uses a read-only connection.
-2. **F06b (High)** Store health: a migration adding `store_health`, marking a store unhealthy after 3 failed runs in a row, remembering a 429's `retry_after` so later runs skip the store until it passes, and closing any run left `running` by a killed process (older than a few hours) as `failed` at the start of the next run. Done 2026-12-15 (owner's rules, 2026-12-14): a store fails a run only when it read nothing and had a store-side error (Blocked, Unavailable, ParseError); NotFound, VariantMissing and 429s change nothing; any observation resets. Unhealthy warns but the store is still fetched (skipping it is F11's planner). The 429 wait is capped at 24 h and honoured by dry runs too; the stale sweep closes runs `running` for 6+ hours. Deploy: `supabase db push --remote` before the first run of this code.
-3. **F06c** Shopify batch read: `/products.json?limit=250&page=N` read once per run for all of a store's watched items, stock from each variant's `available` flag, per-item `.json` as the fallback for items not found. Save a trimmed fixture of the feed (owner's OK for the live request).
+1. **F06a** Done ([#26](https://github.com/nagmak/siftly-price-tracker/pull/26), [#27](https://github.com/nagmak/siftly-price-tracker/pull/27)): `siftly run [--dry-run] [--store NAME]` fetches each active item, saves each price as it's read, and closes the run as `succeeded`, `partial` or `failed`.
+2. **F06b (High)** Done ([#28](https://github.com/nagmak/siftly-price-tracker/pull/28)): a `store_health` table remembers, across runs, which stores keep failing and how long a store's 429 asked us to wait.
+3. **F06c** Next: read all of a Shopify store's watched items from its store-wide product feed in 1–3 requests, instead of one request per item.
+   - Read `/products.json?limit=250&page=N` once per run, page by page, until every watched item for that store is found or the pages run out.
+   - Take stock from each variant's `available` flag; keep `price` and `compare_at_price` handling exactly as in the per-item adapter.
+   - Fall back to the per-item `.json` request for a watched item the feed doesn't list.
+   - Save a trimmed fixture of one feed page (needs the owner's OK for the live request).
+   - Check: with fixtures, a run over two Alphalete items makes one feed request and records the same prices as the per-item adapter.
+
+**Decisions**
+
+- Stores take turns within a run, so one store's required delay overlaps another store's requests instead of adding to them.
+- Each price is saved as soon as it's read, so a crash keeps what was already read.
+- `runs.error` holds only error class names and counts, never text a store sent (security.md).
+- A run is `failed` only when it read nothing and something failed; 429s alone make it `partial`. The exit code is 1 only for `failed`, so a scheduled run doesn't report failure on a rate limit.
+- `--dry-run` opens the database read-only, so it can't write even by mistake.
+- `--store NAME` runs one store, because F09 may have to run Gymshark on your machine while Alphalete runs in CI.
+- A store fails a run only when it read nothing and the store returned an error or a page we couldn't read (Blocked, Unavailable, ParseError). A missing product or size is a watchlist problem, so it neither counts nor resets. Any saved price resets the count. (Owner, 2026-12-14.)
+- Three failed runs in a row mark a store unhealthy, which only logs a warning: the store keeps being fetched, because otherwise we can't see it recover. Skipping unhealthy stores is the F11 planner's job. (Owner, 2026-12-14.)
+- A 429's Retry-After makes later runs, dry runs included, skip that store without a request until it passes, capped at 24 h, because runs happen twice a day and a store shouldn't be able to switch itself off for longer. (Owner, 2026-12-14.)
+- Each real run first closes any run still `running` after 6 hours as `failed`, because a killed process never closes its own run. 6 hours leaves room for a slow run on another machine.
+- F06a stays one request per item; the store-wide feed is F06c, so the run loop didn't wait on it.
+
+**Findings**
+
+- 2026-12-14, one live request to Alphalete's `/products.json` (robots.txt allows it; a try on 2026-12-06 got 429): 250 products per page, at least 2 pages, with `price`, `compare_at_price` and a per-variant `available` flag. That flag is real stock, better than the `inventory-instock` tags the per-item adapter reads. The feed costs one request per 250 products, so it beats per-item reads once more items are watched than the store has pages.
+- 2026-12-14, first live dry run: 2 items read correctly (Gymshark 15.20 was 38.00; Alphalete 60.00, sold out in M).
+- Known gap: the 429 wait is measured from the end of the run, not from when the 429 arrived, so a store can be skipped a few minutes longer than it asked.
+
+**Out of scope:** deciding whether a change matters (F07), parallel execution (F11).
 
 **Interfaces**
 
@@ -350,18 +365,18 @@ uv run siftly run [--dry-run] [--store gymshark]
 **Acceptance criteria**
 
 - [x] A full run records one observation per active item
-- [ ] A fake domain in the watchlist is refused without a network call (covered since F04d: `tests/test_config.py`, `tests/test_http.py`)
-- [ ] Retry and no-retry cases tested with mocked responses (covered since F04d: `tests/test_http.py`)
+- [x] A fake domain in the watchlist is refused without a network call (covered since F04d: `tests/test_config.py`, `tests/test_http.py`)
+- [x] Retry and no-retry cases tested with mocked responses (covered since F04d: `tests/test_http.py`)
 - [x] A failing store is recorded in `runs` while others still succeed
-- [ ] Per-domain delay verified in a test, time mocked (covered since F04d: `tests/test_http.py`)
+- [x] Per-domain delay verified in a test, time mocked (covered since F04d: `tests/test_http.py`)
 
 **Prompt for Claude Code**
 
 ```
-Read docs/FEATURES.md (F06). Build the next unfinished F06 step only: the
-`siftly run` command in tracker/run.py using the existing tracker/http.py fetcher,
-with per-store failure isolation, run logging, --dry-run and --store. Tests use a
-fake Fetcher, never the network.
+Read docs/FEATURES.md (F06). Build F06c only: a Shopify batch read from
+/products.json for all of a store's watched items, stock from each variant's
+`available` flag, per-item .json as the fallback. Tests use saved fixtures and
+a fake Fetcher, never the network.
 ```
 
 ## F07 · Drop rules and alert candidates
