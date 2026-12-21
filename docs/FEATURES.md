@@ -326,8 +326,8 @@ with __NEXT_DATA__ removed to exercise the fallback.
 **Steps**
 
 1. **F06a** Done ([#26](https://github.com/nagmak/siftly-price-tracker/pull/26), [#27](https://github.com/nagmak/siftly-price-tracker/pull/27)): `siftly run [--dry-run] [--store NAME]` fetches each active item, saves each price as it's read, and closes the run as `succeeded`, `partial` or `failed`.
-2. **F06b (High)** Done ([#28](https://github.com/nagmak/siftly-price-tracker/pull/28)): a `store_health` table remembers, across runs, which stores keep failing and how long a store's 429 asked us to wait.
-3. **F06c** Next: read all of a Shopify store's watched items from its store-wide product feed in 1–3 requests, instead of one request per item.
+2. **F06b (High)** Done ([#28](https://github.com/nagmak/siftly-price-tracker/pull/28)): a `store_health` table remembers, across runs, which stores keep failing and how long a store's 429 asked us to wait. Its migration must be pushed (`supabase db push --remote`) before any run of this code, or the run fails on the missing table; pushed 2026-12-16.
+3. **F06c** Next: read all of a Shopify store's watched items from its store-wide product feed, one request per 250 products instead of one per item, so Alphalete (which returns 429 after a handful of requests) is asked far less often.
    - Read `/products.json?limit=250&page=N` once per run, page by page, until every watched item for that store is found or the pages run out.
    - Take stock from each variant's `available` flag; keep `price` and `compare_at_price` handling exactly as in the per-item adapter.
    - Fall back to the per-item `.json` request for a watched item the feed doesn't list.
@@ -337,15 +337,15 @@ with __NEXT_DATA__ removed to exercise the fallback.
 **Decisions**
 
 - Stores take turns within a run, so one store's required delay overlaps another store's requests instead of adding to them.
-- Each price is saved as soon as it's read, so a crash keeps what was already read.
-- `runs.error` holds only error class names and counts, never text a store sent (security.md).
-- A run is `failed` only when it read nothing and something failed; 429s alone make it `partial`. The exit code is 1 only for `failed`, so a scheduled run doesn't report failure on a rate limit.
+- Each price is saved as soon as it's read, so a crash keeps what was already read; an unexpected error then closes the run as `failed`.
+- `runs.error` holds a per-store summary of error class names and counts, never text a store sent (security.md).
+- A run is `succeeded` when no store failed or hit a 429, `failed` only when it read nothing and something failed, and `partial` otherwise, so 429s alone never make it `failed`. The exit code is 1 only for `failed`, so a scheduled run doesn't report failure on a rate limit.
 - `--dry-run` opens the database read-only, so it can't write even by mistake.
 - `--store NAME` runs one store, because F09 may have to run Gymshark on your machine while Alphalete runs in CI.
-- A store fails a run only when it read nothing and the store returned an error or a page we couldn't read (Blocked, Unavailable, ParseError). A missing product or size is a watchlist problem, so it neither counts nor resets. Any saved price resets the count. (Owner, 2026-12-14.)
+- A store fails a run only when it read nothing and the store returned an error or a page we couldn't read (Blocked, Unavailable, ParseError). A missing product or size is a watchlist problem, so it neither counts nor resets. A 429 neither counts nor resets. Any saved price resets the count. (Owner, 2026-12-14.)
 - Three failed runs in a row mark a store unhealthy, which only logs a warning: the store keeps being fetched, because otherwise we can't see it recover. Skipping unhealthy stores is the F11 planner's job. (Owner, 2026-12-14.)
 - A 429's Retry-After makes later runs, dry runs included, skip that store without a request until it passes, capped at 24 h, because runs happen twice a day and a store shouldn't be able to switch itself off for longer. (Owner, 2026-12-14.)
-- Each real run first closes any run still `running` after 6 hours as `failed`, because a killed process never closes its own run. 6 hours leaves room for a slow run on another machine.
+- Each real run first closes any run still `running` after 6 hours as `failed`, because a killed process never closes its own run. 6 hours leaves room for a slow run on another machine. (Owner, 2026-12-14.)
 - F06a stays one request per item; the store-wide feed is F06c, so the run loop didn't wait on it.
 
 **Findings**
@@ -369,6 +369,7 @@ uv run siftly run [--dry-run] [--store gymshark]
 - [x] Retry and no-retry cases tested with mocked responses (covered since F04d: `tests/test_http.py`)
 - [x] A failing store is recorded in `runs` while others still succeed
 - [x] Per-domain delay verified in a test, time mocked (covered since F04d: `tests/test_http.py`)
+- [ ] F06c: with fixtures, a run over two Alphalete items makes one feed request and records the same prices as the per-item adapter
 
 **Prompt for Claude Code**
 
