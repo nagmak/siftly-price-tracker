@@ -40,7 +40,7 @@ F01–F10 are fully specified. F11 onward are shorter on purpose: they depend on
 | F04 | Shopify adapter (Alphalete) | 1 | F02, F03 | 1–2 sessions |
 | F05 | Gymshark adapter | 1–2 | F02, F03 | 1–2 sessions |
 | F06 | Fetch run and observation recording | 2 | F04, F05 | 1–2 sessions |
-| F07 | Drop rules and alert candidates | 2 | F06 | 1 session |
+| F07 | Drop rules and alert candidates | 2 | F06 | 1–2 sessions |
 | F08 | Email alerts with duplicate guard | 2 | F07 | 1 session |
 | F09 | Scheduled runs on GitHub Actions | 2 | F08 | 1 session |
 | F10 | price-history MCP server | 3 | F02, F08 | 2–3 sessions |
@@ -383,49 +383,62 @@ a fake Fetcher, never the network.
 
 ## F07 · Drop rules and alert candidates
 
-**Goal:** after each run, plain code compares new observations with history and creates alert candidates for real changes.
+**Goal:** after each run, plain code compares each new price with that item's history and records an alert candidate for a real change (a drop, your target reached, or a restock), with the numbers an alert needs. F08 emails them.
 
-**Depends on:** F06 · **Week:** 2 · **Size:** 1 session
+**Depends on:** F06 · **Week:** 2 · **Size:** 1–2 sessions
 
 **Scope**
 
-- `tracker/rules.py` with pure functions (no I/O) so they're easy to test and later reuse in evals.
-- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was out, now in; unknown stock, `in_stock = None`, never counts as out or in).
-- Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case).
-- **History-aware stock** (stores that tag in-stock sizes, like Alphalete's `inventory-instock:<size>`): the adapter records `in_stock = None` when a product has no such tags, because a product that sold out in every size looks the same as one that stopped being tagged. For restock logic only, if the product's earlier observations had tags and it now has none, treat it as **likely sold out** (not unknown); when the tags return, emit a `back_in_stock` candidate. The stored observation stays `None`.
-- **Store-wide sanity check:** if every product from a store loses its tags in the same run, treat that store's stock as unknown for the run and log one warning (probable tagging change), with no sold-out or restock candidates.
-- Each candidate stores old price, new price, % off, the 90-day low and the **typical price** (median over 90 days), written to `alerts` with `verified = false`.
-- **Not enough history:** a typical price needs at least 30 days of observations, and history-based checks (here and in F12) return "not enough history" until then. That outcome neither blocks nor approves an alert; it just leaves the claim unchecked and says so.
-- **Few sizes left:** flag a candidate when the item is on sale and your size is one of at most 2 sizes still in stock. Shopify only says in stock or not per size (no counts), so this is "few sizes left", not "last units". Needs the adapter to record how many sizes are in stock (a schema addition when built).
+- `tracker/rules.py`: pure functions (no I/O), so they're easy to test and reuse in evals.
+- Candidate types: `price_drop` (lower than the last observation), `target_hit` (at or below your target), `back_in_stock` (was sold out, now in stock).
+- Never a candidate: no change, a price increase, or a compare-at price that equals the price (the Set Active case). Unknown stock (`in_stock = None`) never counts as in or out.
+- Each candidate keeps the old price, % off, the 90-day low and the **typical price** (the 90-day median), so an alert shows the numbers it was raised with.
+- **Not enough history:** a typical price needs at least 30 days of observations; until then it is "not enough history". That neither blocks nor approves an alert, it just leaves the claim unchecked and says so (F12 uses the same rule).
 - MVP shortcut: candidates are treated as approved until the verifier exists (F13).
 
-**Out of scope:** fake-sale judgment (F12), live re-checks (F13).
+**Out of scope:** fake-sale judgment (F12), live re-checks (F13), "few sizes left" (F07d).
 
 **Steps**
 
-1. **F07a** Pure rule functions in `tracker/rules.py` with table-driven tests.
-2. **F07b** Call them at the end of `siftly run` and write candidates to `alerts` with the run ID.
+1. **F07a** Done ([#31](https://github.com/nagmak/siftly-price-tracker/pull/31)): pure rule functions in `tracker/rules.py` with table-driven tests (`tests/test_rules.py`).
+2. **F07b (High)** Migration: add-only columns on `alerts` for old price, % off, 90-day low and typical price. The owner pushes it (`supabase db push --remote`) before F07c runs anywhere.
+3. **F07c** Call the rules at the end of `siftly run` and write candidates to `alerts` with the run ID; a dry run prints them. History must be read without the observation just recorded, or every item reads as "no change"; a test guards this.
+4. **F07d** Few sizes left: flag a sale candidate when your size is one of at most 2 sizes in stock. Needs a count of in-stock sizes per observation (a migration and adapter change; the Shopify feed already lists every size's stock).
+
+**Decisions**
+
+- No tag-loss rules: the "tags gone means likely sold out" guess and the store-wide tag-loss check are dropped, because since F06c Alphalete stock comes from the feed's real `available` flag. An item the feed doesn't list still reads stock from tags and can record unknown; such an item never gives a restock candidate, which is safe but silent. (Owner, 2026-12-22.)
+- Alert numbers are stored as columns, not recomputed when the email is sent, so they can't drift from what the rule saw and evals can use them. (Owner, 2026-12-22.)
+- "Few sizes left" is its own step (F07d), because it needs a schema and adapter change of its own. (Owner, 2026-12-22.)
+- `target_hit` fires when the price crosses the target (the previous observation was above it, or this is the item's first), not on every run below it, so an unchanged price is never a candidate.
+- `back_in_stock` compares with the last observation whose stock was known, so sold out, then unknown, then in stock is a restock.
+- One observation can give several candidates (a drop that also reaches the target gives `price_drop` and `target_hit`), because `alerts` holds one type per row.
+- The old price is the last observation's. The 90-day low and typical price come from the observations before the new one, so a drop is compared with what came before it.
+- The typical price is the lower middle of the 90-day prices (`median_low`), so it is always a price the store really charged, never a half cent.
+- "30 days of observations" means the oldest observation in the 90-day window is at least 30 days before the new one.
+- % off is `(old - new) / old`, rounded half up to one decimal place.
+- `evaluate` refuses history that is out of order, from another item, not before the new observation, or in another currency, because each could make a plausible fake drop.
 
 **Interfaces**
 
 ```python
-def evaluate(item: Item, new: Observation, history: list[Observation]) -> list[AlertCandidate]
+def evaluate(item: Item, new: Observation, history: Sequence[Observation]) -> list[AlertCandidate]
 ```
 
 **Acceptance criteria**
 
-- [ ] Table-driven tests cover each type and each "never" case
-- [ ] Golden/eval cases: sold out (tags gone) → restocked gives `back_in_stock`; store-wide tag loss in one run gives no stock candidates and one warning
-- [ ] % off and 90-day low are correct to the cent
-- [ ] A run with no changes creates no candidates
+- [x] Table-driven tests cover each type and each "never" case
+- [x] Unknown stock never makes or blocks a `back_in_stock` (sold out, unknown, in stock gives one)
+- [x] % off and 90-day low are correct to the cent
+- [ ] A run with no changes creates no candidates (the rule side is tested in F07a; the run side in F07c)
 - [ ] Candidates are written to `alerts` with the run ID
 
 **Prompt for Claude Code**
 
 ```
-Read docs/FEATURES.md (F07). Build F07 only: pure rule functions in tracker/rules.py,
-called at the end of `siftly run`, writing candidates to alerts. Use table-driven
-tests that cover every candidate type and every no-alert case.
+Read docs/FEATURES.md (F07). Build one F07 step at a time, in order: pure rule
+functions in tracker/rules.py with table-driven tests, then the alerts migration,
+then the call at the end of `siftly run`.
 ```
 
 ## F08 · Email alerts with duplicate guard
