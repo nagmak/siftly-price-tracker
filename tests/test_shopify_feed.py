@@ -173,7 +173,7 @@ def test_feed_products_are_checked_like_per_item_ones() -> None:
     [
         {"products": "not a list"},
         ["not", "an", "object"],
-        {"products": ["not a product"]},
+        {"products": [product_in(feed_page()), "not a product"]},  # valid entry first
         Blocked("403"),
         Unavailable("503"),
         RateLimited("429", retry_after=60),

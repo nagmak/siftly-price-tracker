@@ -114,11 +114,14 @@ class ShopifyFeedAdapter:
         products = body.get("products")
         if not isinstance(products, list):
             raise ParseError(f"{url}: expected a products list")
+        found: dict[str, tuple[dict[str, Any], str]] = {}
         for product in products:
             product = _as_dict(product, url, "product")
             handle = product.get("handle")
             if isinstance(handle, str):
-                self._products.setdefault(handle, (product, url))  # first page wins
+                found.setdefault(handle, (product, url))
+        # Kept only once the whole page is valid; an earlier page wins a repeated handle.
+        self._products = found | self._products
         self._pages_read = page
         if len(products) < FEED_PAGE_SIZE:
             self._feed_done = True  # the last page
