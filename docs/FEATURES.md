@@ -400,14 +400,14 @@ a fake Fetcher, never the network.
 
 **Steps**
 
-1. **F07a** Next: pure rule functions in `tracker/rules.py` with table-driven tests.
+1. **F07a** Done (PR to follow): pure rule functions in `tracker/rules.py` with table-driven tests (`tests/test_rules.py`).
 2. **F07b (High)** Migration: add-only columns on `alerts` for old price, % off, 90-day low and typical price. The owner pushes it (`supabase db push --remote`) before F07c runs anywhere.
 3. **F07c** Call the rules at the end of `siftly run` and write candidates to `alerts` with the run ID; a dry run prints them. History must be read without the observation just recorded, or every item reads as "no change"; a test guards this.
 4. **F07d** Few sizes left: flag a sale candidate when your size is one of at most 2 sizes in stock. Needs a count of in-stock sizes per observation (a migration and adapter change; the Shopify feed already lists every size's stock).
 
 **Decisions**
 
-- No tag-loss rules: the "tags gone means likely sold out" guess and the store-wide tag-loss check are dropped, because since F06c Alphalete stock comes from the feed's real `available` flag. (Owner, 2026-12-22.)
+- No tag-loss rules: the "tags gone means likely sold out" guess and the store-wide tag-loss check are dropped, because since F06c Alphalete stock comes from the feed's real `available` flag. An item the feed doesn't list still reads stock from tags and can record unknown; such an item never gives a restock candidate, which is safe but silent. (Owner, 2026-12-22.)
 - Alert numbers are stored as columns, not recomputed when the email is sent, so they can't drift from what the rule saw and evals can use them. (Owner, 2026-12-22.)
 - "Few sizes left" is its own step (F07d), because it needs a schema and adapter change of its own. (Owner, 2026-12-22.)
 - `target_hit` fires when the price crosses the target (the previous observation was above it, or this is the item's first), not on every run below it, so an unchanged price is never a candidate.
@@ -427,10 +427,10 @@ def evaluate(item: Item, new: Observation, history: Sequence[Observation]) -> li
 
 **Acceptance criteria**
 
-- [ ] Table-driven tests cover each type and each "never" case
-- [ ] Unknown stock never makes or blocks a `back_in_stock` (sold out, unknown, in stock gives one)
-- [ ] % off and 90-day low are correct to the cent
-- [ ] A run with no changes creates no candidates
+- [x] Table-driven tests cover each type and each "never" case
+- [x] Unknown stock never makes or blocks a `back_in_stock` (sold out, unknown, in stock gives one)
+- [x] % off and 90-day low are correct to the cent
+- [ ] A run with no changes creates no candidates (the rule side is tested in F07a; the run side in F07c)
 - [ ] Candidates are written to `alerts` with the run ID
 
 **Prompt for Claude Code**

@@ -141,6 +141,12 @@ def test_only_the_last_90_days_count_for_low_and_typical() -> None:
     assert (candidate.low_90d_cents, candidate.typical_cents) == (3600, 3700)
 
 
+@pytest.mark.parametrize(("days", "low"), [(90, 500), (90.001, 3600)])
+def test_the_90_day_window_includes_its_first_day(days: float, low: int) -> None:
+    [candidate, *_] = evaluate(ITEM, obs(0, 1520), [obs(days, 500), obs(1, 3600)])
+    assert candidate.low_90d_cents == low
+
+
 @pytest.mark.parametrize(("oldest_days", "enough"), [(29.9, False), (30, True)])
 def test_typical_price_needs_30_days(oldest_days: float, enough: bool) -> None:
     history = [obs(oldest_days, 3800), obs(1, 3800)]
