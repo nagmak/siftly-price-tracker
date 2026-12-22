@@ -327,12 +327,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 1. **F06a** Done ([#26](https://github.com/nagmak/siftly-price-tracker/pull/26), [#27](https://github.com/nagmak/siftly-price-tracker/pull/27)): `siftly run [--dry-run] [--store NAME]` fetches each active item, saves each price as it's read, and closes the run as `succeeded`, `partial` or `failed`.
 2. **F06b (High)** Done ([#28](https://github.com/nagmak/siftly-price-tracker/pull/28)): a `store_health` table remembers, across runs, which stores keep failing and how long a store's 429 asked us to wait. Its migration must be pushed (`supabase db push --remote`) before any run of this code, or the run fails on the missing table; pushed 2026-12-16.
-3. **F06c** Next: read all of a Shopify store's watched items from its store-wide product feed, one request per 250 products instead of one per item, so Alphalete (which returns 429 after a handful of requests) is asked far less often.
-   - Read `/products.json?limit=250&page=N` once per run, page by page, until every watched item for that store is found or the pages run out.
-   - Take stock from each variant's `available` flag; keep `price` and `compare_at_price` handling exactly as in the per-item adapter.
-   - Fall back to the per-item `.json` request for a watched item the feed doesn't list.
-   - Save a trimmed fixture of one feed page (needs the owner's OK for the live request).
-   - Check: with fixtures, a run over two Alphalete items makes one feed request and records the same prices as the per-item adapter.
+3. **F06c** Done ([#30](https://github.com/nagmak/siftly-price-tracker/pull/30)): `ShopifyFeedAdapter` reads a Shopify store's watched items from its store-wide product feed, one request per 250 products instead of one per item, so Alphalete (which returns 429 after a handful of requests) is asked far less often. Stock comes from each variant's `available` flag; prices are read exactly as the per-item adapter reads them, and an item the feed doesn't list falls back to one per-item `.json` request.
 
 **Decisions**
 
@@ -347,11 +342,17 @@ with __NEXT_DATA__ removed to exercise the fallback.
 - A 429's Retry-After makes later runs, dry runs included, skip that store without a request until it passes, capped at 24 h, because runs happen twice a day and a store shouldn't be able to switch itself off for longer. (Owner, 2026-12-14.)
 - Each real run first closes any run still `running` after 6 hours as `failed`, because a killed process never closes its own run. 6 hours leaves room for a slow run on another machine. (Owner, 2026-12-14.)
 - F06a stays one request per item; the store-wide feed is F06c, so the run loop didn't wait on it.
+- The feed is read lazily inside the adapter: only as many pages as the watched items need, kept for the rest of the run. `run.py` and the adapter interface didn't change, so per-item error counting and the 429 skip work as before.
+- A failed feed page (unreadable, 403, 5xx after retries, 429) gives every later item of that store the same error without a new request, so a broken feed costs one request and counts as one failed run. Items from pages read before the error are still recorded. (Owner, 2026-12-22.)
+- A missing feed (404 or redirect) counts as a store error (`ParseError`), not a missing product, so store health notices it.
+- Paging stops at 8 pages (2,000 products), because each page waits out the store's delay and an item missing from the feed would otherwise read every page first.
+- An observation read from the feed has the feed page as its `source_url`, because that is what was read.
 
 **Findings**
 
 - 2026-12-14, one live request to Alphalete's `/products.json` (robots.txt allows it; a try on 2026-12-06 got 429): 250 products per page, at least 2 pages, with `price`, `compare_at_price` and a per-variant `available` flag. That flag is real stock, better than the `inventory-instock` tags the per-item adapter reads. The feed costs one request per 250 products, so it beats per-item reads once more items are watched than the store has pages.
 - 2026-12-14, first live dry run: 2 items read correctly (Gymshark 15.20 was 38.00; Alphalete 60.00, sold out in M).
+- 2026-12-22, one live request for the fixture: page 1 is 1.7 MB (the fetcher's cap is 5 MB), all 250 products have only a Size option, and every variant's `available` is a real true/false. For the watched bra, prices and `available` match both the stock tags and the 2026-12-02 `.js`.
 - Known gap: the 429 wait is measured from the end of the run, not from when the 429 arrived, so a store can be skipped a few minutes longer than it asked.
 
 **Out of scope:** deciding whether a change matters (F07), parallel execution (F11).
@@ -369,7 +370,7 @@ uv run siftly run [--dry-run] [--store gymshark]
 - [x] Retry and no-retry cases tested with mocked responses (covered since F04d: `tests/test_http.py`)
 - [x] A failing store is recorded in `runs` while others still succeed
 - [x] Per-domain delay verified in a test, time mocked (covered since F04d: `tests/test_http.py`)
-- [ ] F06c: with fixtures, a run over two Alphalete items makes one feed request and records the same prices as the per-item adapter
+- [x] F06c: with fixtures, a run over two Alphalete items makes one feed request and records the same prices as the per-item adapter (`tests/test_shopify_feed.py`, `tests/test_run.py`)
 
 **Prompt for Claude Code**
 

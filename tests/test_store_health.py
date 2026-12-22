@@ -11,13 +11,12 @@ import psycopg
 import pytest
 
 from tests.test_run import (
+    AL_FEED,
     LIGHT_HOLD,
-    SOL_FLOW,
     STORES,
     VITAL,
     WATCHLIST,
     FakeFetcher,
-    al_url,
     gs_url,
     numbered,
     saved_items,
@@ -174,7 +173,7 @@ def test_health_is_saved_after_each_run_and_warns_when_unhealthy(
 def test_a_429_makes_later_runs_skip_the_store_until_it_passes(
     db_conn: psycopg.Connection,
 ) -> None:
-    db_run(db_conn, FakeFetcher({al_url(SOL_FLOW): RateLimited("429", retry_after=600)}))
+    db_run(db_conn, FakeFetcher({AL_FEED: RateLimited("429", retry_after=600)}))
     until = NOW + timedelta(seconds=600)
     assert health_rows(db_conn)["alphalete"] == [0, None, until]
 
@@ -185,7 +184,7 @@ def test_a_429_makes_later_runs_skip_the_store_until_it_passes(
     fetcher = FakeFetcher()
     recorder = DbRecorder(db_conn, commit=lambda: None, now=lambda: soon)
     report = run(saved_items(db_conn), build_adapters(STORES, fetcher), recorder, waiting)
-    assert al_url(SOL_FLOW) not in fetcher.requests
+    assert AL_FEED not in fetcher.requests
     assert report.status == "partial"
     assert report.problems() == (
         "alphalete: 0 observed, waiting until 2026-12-15 12:10 UTC after a 429, 2 skipped"
@@ -197,7 +196,7 @@ def test_a_429_makes_later_runs_skip_the_store_until_it_passes(
 
 
 def test_a_429_without_retry_after_sets_no_wait(db_conn: psycopg.Connection) -> None:
-    db_run(db_conn, FakeFetcher({al_url(SOL_FLOW): RateLimited("429")}))
+    db_run(db_conn, FakeFetcher({AL_FEED: RateLimited("429")}))
     assert health_rows(db_conn)["alphalete"] == [0, None, None]
     assert db.rate_limited_stores(db_conn, NOW) == {}
 

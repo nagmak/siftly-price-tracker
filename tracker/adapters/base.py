@@ -47,7 +47,8 @@ class ParseError(AdapterError):
 
 @runtime_checkable
 class StoreAdapter(Protocol):
-    """One store. `fetch` makes at most one product request per call."""
+    """One store. `fetch` makes at most one product request per call, except that
+    a Shopify store's first fetches of a run may also read its store-wide feed."""
 
     store: str
 

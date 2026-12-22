@@ -58,10 +58,14 @@ def al_url(handle: str) -> str:
     return f"https://alphaleteathletics.ca/products/{handle}.json"
 
 
+# Alphalete items are read from page 1 of the store-wide feed (ShopifyFeedAdapter).
+AL_FEED = "https://alphaleteathletics.ca/products.json?limit=250&page=1"
+
 PAGES: dict[str, bytes] = {
     gs_url(LIGHT_HOLD): (FIXTURES / "gymshark" / f"{LIGHT_HOLD}.html").read_bytes(),
     gs_url(VITAL): (FIXTURES / "gymshark" / f"{VITAL}.html").read_bytes(),
     al_url(SOL_FLOW): (FIXTURES / "alphalete" / f"{SOL_FLOW}.json").read_bytes(),
+    AL_FEED: (FIXTURES / "alphalete" / "products-page1-trimmed.json").read_bytes(),
 }
 
 
@@ -150,7 +154,8 @@ def test_full_run_records_one_observation_per_active_item(db_conn: psycopg.Conne
     ]
     assert run_row(db_conn, run_id) == ("succeeded", None, True)
     assert report.status == "succeeded"
-    assert len(fetcher.requests) == 4  # the inactive item is never fetched
+    # The inactive item is never fetched; both Alphalete sizes come from one feed page.
+    assert len(fetcher.requests) == 3
 
 
 def test_failing_store_is_recorded_while_others_succeed(db_conn: psycopg.Connection) -> None:
@@ -168,11 +173,11 @@ def test_failing_store_is_recorded_while_others_succeed(db_conn: psycopg.Connect
 
 
 def test_a_429_skips_the_rest_of_that_store_without_requests(db_conn: psycopg.Connection) -> None:
-    fetcher = FakeFetcher({al_url(SOL_FLOW): RateLimited("429", retry_after=60)})
+    fetcher = FakeFetcher({AL_FEED: RateLimited("429", retry_after=60)})
 
     _, run_id = do_run(db_conn, fetcher)
 
-    assert fetcher.requests.count(al_url(SOL_FLOW)) == 1  # the second size isn't requested
+    assert fetcher.requests.count(AL_FEED) == 1  # the second size isn't requested
     assert [h for h, _, _ in observations(db_conn, run_id)] == [LIGHT_HOLD, VITAL]
     assert run_row(db_conn, run_id) == (
         "partial",
@@ -191,7 +196,7 @@ def test_nothing_read_is_a_failed_run(db_conn: psycopg.Connection) -> None:
 def test_unexpected_error_closes_the_run_as_failed_and_keeps_earlier_observations(
     db_conn: psycopg.Connection,
 ) -> None:
-    fetcher = FakeFetcher({al_url(SOL_FLOW): ValueError("a bug")})
+    fetcher = FakeFetcher({AL_FEED: ValueError("a bug")})
     recorder = DbRecorder(db_conn, commit=lambda: None)
     with pytest.raises(ValueError, match="a bug"):
         run(saved_items(db_conn), build_adapters(STORES, fetcher), recorder)
@@ -208,7 +213,7 @@ def test_item_of_a_store_missing_from_stores_yaml_is_not_fetched(
     )
     fetcher = FakeFetcher()
     _, run_id = do_run(db_conn, fetcher, saved_items(db_conn, [*WATCHLIST, extra]))
-    assert len(fetcher.requests) == 4
+    assert len(fetcher.requests) == 3  # both Alphalete sizes come from one feed page
     assert run_row(db_conn, run_id)[:2] == ("partial", "lululemon: 0 observed, 1 UnknownStore")
 
 
@@ -237,19 +242,15 @@ def test_dry_run_prints_and_writes_nothing() -> None:
 def test_stores_take_turns_so_their_delays_overlap() -> None:
     fetcher = FakeFetcher()
     run(numbered(WATCHLIST), build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
-    assert fetcher.requests == [
-        gs_url(LIGHT_HOLD),
-        al_url(SOL_FLOW),
-        gs_url(VITAL),
-        al_url(SOL_FLOW),
-    ]
+    # The second Alphalete size is already in the feed page: no request.
+    assert fetcher.requests == [gs_url(LIGHT_HOLD), AL_FEED, gs_url(VITAL)]
 
 
 def test_take_turns_keeps_every_item_once_with_uneven_stores() -> None:
     fetcher = FakeFetcher()
     items = numbered([*WATCHLIST[:2], WATCHLIST[2]])  # two gymshark, one alphalete
     run(items, build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
-    assert fetcher.requests == [gs_url(LIGHT_HOLD), al_url(SOL_FLOW), gs_url(VITAL)]
+    assert fetcher.requests == [gs_url(LIGHT_HOLD), AL_FEED, gs_url(VITAL)]
 
 
 def test_run_with_no_items_succeeds() -> None:
@@ -288,7 +289,7 @@ def test_adapter_errors_are_all_caught_per_item() -> None:
 
 
 def test_a_run_that_only_hit_429s_is_partial_not_failed() -> None:
-    fetcher = FakeFetcher({al_url(SOL_FLOW): RateLimited("429")})
+    fetcher = FakeFetcher({AL_FEED: RateLimited("429")})
     items = numbered([i for i in WATCHLIST if i.store == "alphalete"])
     report = run(items, build_adapters(STORES, fetcher), DryRunRecorder(lambda _: None))
     assert (report.observed, report.status) == (0, "partial")

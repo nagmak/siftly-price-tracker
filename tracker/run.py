@@ -41,7 +41,7 @@ from tracker.adapters.base import (
     Unavailable,
 )
 from tracker.adapters.gymshark import GymsharkAdapter
-from tracker.adapters.shopify import ShopifyAdapter
+from tracker.adapters.shopify import ShopifyFeedAdapter
 from tracker.config import Store
 from tracker.db import FinalRunStatus
 from tracker.http import Fetcher
@@ -53,7 +53,7 @@ log = logging.getLogger(__name__)
 # stores.yaml `adapter` -> the class that reads that kind of store.
 ADAPTERS: dict[str, Callable[[Store, Fetcher], StoreAdapter]] = {
     "gymshark": GymsharkAdapter,
-    "shopify": ShopifyAdapter,
+    "shopify": ShopifyFeedAdapter,  # the store-wide feed, per-item .json as fallback
 }
 MAX_ERROR_CHARS = 1000
 UNHEALTHY_AFTER = 3  # failed runs in a row
