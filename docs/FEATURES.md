@@ -327,7 +327,7 @@ with __NEXT_DATA__ removed to exercise the fallback.
 
 1. **F06a** Done ([#26](https://github.com/nagmak/siftly-price-tracker/pull/26), [#27](https://github.com/nagmak/siftly-price-tracker/pull/27)): `siftly run [--dry-run] [--store NAME]` fetches each active item, saves each price as it's read, and closes the run as `succeeded`, `partial` or `failed`.
 2. **F06b (High)** Done ([#28](https://github.com/nagmak/siftly-price-tracker/pull/28)): a `store_health` table remembers, across runs, which stores keep failing and how long a store's 429 asked us to wait. Its migration must be pushed (`supabase db push --remote`) before any run of this code, or the run fails on the missing table; pushed 2026-12-16.
-3. **F06c** Done (PR to follow): `ShopifyFeedAdapter` reads a Shopify store's watched items from its store-wide product feed, one request per 250 products instead of one per item, so Alphalete (which returns 429 after a handful of requests) is asked far less often. Stock comes from each variant's `available` flag; prices are read exactly as the per-item adapter reads them, and an item the feed doesn't list falls back to one per-item `.json` request.
+3. **F06c** Done ([#30](https://github.com/nagmak/siftly-price-tracker/pull/30)): `ShopifyFeedAdapter` reads a Shopify store's watched items from its store-wide product feed, one request per 250 products instead of one per item, so Alphalete (which returns 429 after a handful of requests) is asked far less often. Stock comes from each variant's `available` flag; prices are read exactly as the per-item adapter reads them, and an item the feed doesn't list falls back to one per-item `.json` request.
 
 **Decisions**
 
