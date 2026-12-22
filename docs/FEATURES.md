@@ -400,7 +400,7 @@ a fake Fetcher, never the network.
 
 **Steps**
 
-1. **F07a** Done (PR to follow): pure rule functions in `tracker/rules.py` with table-driven tests (`tests/test_rules.py`).
+1. **F07a** Done ([#31](https://github.com/nagmak/siftly-price-tracker/pull/31)): pure rule functions in `tracker/rules.py` with table-driven tests (`tests/test_rules.py`).
 2. **F07b (High)** Migration: add-only columns on `alerts` for old price, % off, 90-day low and typical price. The owner pushes it (`supabase db push --remote`) before F07c runs anywhere.
 3. **F07c** Call the rules at the end of `siftly run` and write candidates to `alerts` with the run ID; a dry run prints them. History must be read without the observation just recorded, or every item reads as "no change"; a test guards this.
 4. **F07d** Few sizes left: flag a sale candidate when your size is one of at most 2 sizes in stock. Needs a count of in-stock sizes per observation (a migration and adapter change; the Shopify feed already lists every size's stock).
