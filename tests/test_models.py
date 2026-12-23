@@ -1,4 +1,5 @@
 from datetime import timedelta, timezone
+from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
@@ -77,13 +78,40 @@ def test_item_defaults_and_target_price() -> None:
         Item.model_validate(item_data(target_price_cents=20.0))
 
 
+ALERT = {"item_id": 1, "observation_id": 5, "created_at": NOW, "price_cents": 1520}
+
+
 def test_alert_type_and_confidence() -> None:
-    alert = Alert(item_id=1, created_at=NOW, type="price_drop", price_cents=1520)
+    alert = Alert(**ALERT, type="price_drop")
     assert alert.verified is False
     with pytest.raises(ValidationError):
-        Alert(item_id=1, created_at=NOW, type="fake_sale", price_cents=1520)
+        Alert(**ALERT, type="fake_sale")
     with pytest.raises(ValidationError):
-        Alert(item_id=1, created_at=NOW, type="price_drop", price_cents=1520, confidence=1.5)
+        Alert(**ALERT, type="price_drop", confidence=1.5)
+
+
+def test_alert_needs_its_observation() -> None:
+    with pytest.raises(ValidationError, match="observation_id"):
+        Alert(item_id=1, created_at=NOW, type="price_drop", price_cents=1520)
+
+
+@pytest.mark.parametrize("pct", ["60.0", "0.0", "100.0"])
+def test_alert_pct_off_in_range(pct: str) -> None:
+    alert = Alert(**ALERT, type="price_drop", old_price_cents=3800, pct_off=Decimal(pct))
+    assert alert.pct_off == Decimal(pct)
+
+
+@pytest.mark.parametrize("pct", ["-0.1", "100.1", "33.33"])
+def test_alert_pct_off_out_of_range_or_too_precise(pct: str) -> None:
+    with pytest.raises(ValidationError):
+        Alert(**ALERT, type="price_drop", old_price_cents=3800, pct_off=Decimal(pct))
+
+
+@pytest.mark.parametrize("old", [None, 1520, 1000])  # no old price, no change, a rise
+def test_alert_pct_off_needs_a_drop(old: int | None) -> None:
+    with pytest.raises(ValidationError, match="pct_off needs an old price"):
+        Alert(**ALERT, type="price_drop", old_price_cents=old, pct_off=Decimal("10.0"))
+    assert Alert(**ALERT, type="back_in_stock", old_price_cents=old).pct_off is None
 
 
 def test_run_defaults_to_running() -> None:
