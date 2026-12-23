@@ -10,7 +10,15 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StrictInt
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    model_validator,
+)
 
 Cents = Annotated[StrictInt, Field(ge=0)]
 Currency = Annotated[str, Field(pattern=r"^[A-Z]{3}$")]
@@ -66,15 +74,29 @@ class Alert(_Record):
 
     id: int | None = None
     item_id: int
+    observation_id: int  # the reading that raised it; its currency is the alert's
     run_id: int | None = None
     created_at: UtcDatetime
     type: AlertType
     price_cents: Cents
+    # What the F07 rules saw (tracker/rules.py); None when there was nothing to compare.
+    old_price_cents: Cents | None = None
+    pct_off: Decimal | None = Field(default=None, ge=0, le=100, max_digits=4, decimal_places=1)
+    low_90d_cents: Cents | None = None
+    typical_cents: Cents | None = None  # None = not enough history
     verified: bool = False
     confidence: float | None = Field(default=None, ge=0, le=1)
     verifier_reason: str | None = None
     sent_at: UtcDatetime | None = None
     your_label: str | None = None
+
+    @model_validator(mode="after")
+    def _pct_off_needs_a_drop(self) -> "Alert":
+        # Same rule as the alerts_pct_off_needs_drop check in the database.
+        dropped = self.old_price_cents is not None and self.price_cents < self.old_price_cents
+        if self.pct_off is not None and not dropped:
+            raise ValueError("pct_off needs an old price above the new one")
+        return self
 
 
 class Run(_Record):
