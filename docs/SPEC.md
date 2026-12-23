@@ -133,7 +133,7 @@ Postgres on Supabase: LangGraph checkpoints run state there, and the dashboard r
 | --- | --- | --- |
 | `items` | id, store, handle, url, title, variant_id, size, colour, target_price_cents, active, added_at, source (`file` or `app`, from F10b) | What you're watching |
 | `observations` | id, item_id, run_id, observed_at, price_cents, compare_at_cents, currency, in_stock (NULL = unknown), source_url | Append-only price history |
-| `alerts` | id, item_id, run_id, created_at, type, price_cents, verified, confidence, verifier_reason, sent_at, your_label | Every candidate alert, including rejected ones; `your_label` feeds the evals |
+| `alerts` | id, item_id, observation_id, run_id, created_at, type, price_cents, old_price_cents, pct_off, low_90d_cents, typical_cents, verified, confidence, verifier_reason, sent_at, your_label | Every candidate alert, including rejected ones, with the numbers it was raised with (F07b); `observation_id` is the reading behind it and gives its currency; `your_label` feeds the evals |
 | `approvals` | id, kind, payload, status, requested_at, decided_at | The human-in-the-loop queue shown in the dashboard |
 | `runs` | id, started_at, finished_at, status, error, model_cost_usd, trace_url | Run health, cost and a link to its Langfuse trace |
 | `run_checkpoints` | run_id, step, state | LangGraph state after each step, so runs resume (F11) |

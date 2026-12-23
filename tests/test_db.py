@@ -3,6 +3,7 @@
 import inspect
 import re
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
 import psycopg
@@ -98,7 +99,7 @@ def test_price_history_rejects_non_positive_days(db_conn: Conn) -> None:
     [
         "UPDATE observations SET price_cents = 1",
         "DELETE FROM observations",
-        "TRUNCATE observations",
+        "TRUNCATE observations CASCADE",
         "TRUNCATE items CASCADE",
     ],
 )
@@ -107,6 +108,13 @@ def test_observations_are_append_only_in_the_database(db_conn: Conn, statement: 
     db.record_observation(db_conn, reading(item_id, timedelta(hours=1)))
     with pytest.raises(psycopg.errors.RaiseException, match="append-only"):
         db_conn.execute(statement)
+
+
+def test_plain_truncate_of_observations_is_refused(db_conn: Conn) -> None:
+    # Since F07b, alerts reference observations, so Postgres refuses a plain TRUNCATE
+    # before the append-only trigger runs; with CASCADE the trigger refuses it (above).
+    with pytest.raises(psycopg.errors.FeatureNotSupported):
+        db_conn.execute("TRUNCATE observations")
 
 
 def test_db_module_has_no_observation_update_delete_or_truncate() -> None:
@@ -169,6 +177,82 @@ def test_finish_run_refuses_unknown_or_finished_runs(db_conn: Conn) -> None:
         db.finish_run(db_conn, 999_999, "failed")
     with pytest.raises(ValueError):
         db.finish_run(db_conn, run_id, "running")  # type: ignore[arg-type]
+
+
+# --- alerts (schema only; F07c adds the data-access functions) -------------
+
+
+def insert_alert(conn: Conn, **row: Any) -> None:
+    columns = ", ".join(row)
+    values = ", ".join(f"%({c})s" for c in row)
+    conn.execute(f"INSERT INTO alerts ({columns}) VALUES ({values})", row)  # noqa: S608
+
+
+def drop_alert(conn: Conn, **overrides: Any) -> dict[str, Any]:
+    """A valid price_drop alert row for a fresh item and reading, with overrides."""
+    item_id = db.upsert_item(conn, shorts())
+    obs_id = db.record_observation(conn, reading(item_id, timedelta(hours=1)))
+    return {
+        "item_id": item_id,
+        "observation_id": obs_id,
+        "type": "price_drop",
+        "price_cents": 1520,
+        "old_price_cents": 3800,
+        "pct_off": Decimal("60.0"),
+        "low_90d_cents": 2999,
+        "typical_cents": 3800,
+    } | overrides
+
+
+def test_alert_keeps_the_numbers_it_was_raised_with(db_conn: Conn) -> None:
+    insert_alert(db_conn, **drop_alert(db_conn))
+    row = db_conn.execute(
+        "SELECT a.old_price_cents, a.pct_off, a.low_90d_cents, a.typical_cents, o.currency"
+        " FROM alerts a JOIN observations o ON o.id = a.observation_id"
+    ).fetchone()
+    assert row == (3800, Decimal("60.0"), 2999, 3800, "CAD")
+
+
+def test_first_reading_alert_has_no_comparison_numbers(db_conn: Conn) -> None:
+    row = drop_alert(db_conn, type="target_hit", old_price_cents=None, pct_off=None)
+    insert_alert(db_conn, **row | {"low_90d_cents": None, "typical_cents": None})
+
+
+def test_alert_must_point_at_a_reading_of_its_own_item(db_conn: Conn) -> None:
+    row = drop_alert(db_conn)
+    other = db.upsert_item(db_conn, shorts(size="M"))
+    with pytest.raises(psycopg.errors.ForeignKeyViolation):
+        insert_alert(db_conn, **row | {"item_id": other})
+
+
+def test_alert_needs_a_reading(db_conn: Conn) -> None:
+    with pytest.raises(psycopg.errors.NotNullViolation):
+        insert_alert(db_conn, **drop_alert(db_conn, observation_id=None))
+
+
+def test_one_alert_of_each_type_per_reading(db_conn: Conn) -> None:
+    row = drop_alert(db_conn)
+    insert_alert(db_conn, **row)
+    insert_alert(db_conn, **row | {"type": "target_hit"})  # another type: fine
+    with pytest.raises(psycopg.errors.UniqueViolation):
+        insert_alert(db_conn, **row)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"pct_off": Decimal("100.1")},
+        {"pct_off": Decimal("-0.1")},
+        {"old_price_cents": None},  # % off without an old price
+        {"old_price_cents": 1520},  # % off without a drop
+        {"old_price_cents": -1, "pct_off": None},
+        {"low_90d_cents": -1},
+        {"typical_cents": -1},
+    ],
+)
+def test_schema_rejects_bad_alert_numbers(db_conn: Conn, overrides: dict[str, Any]) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation):
+        insert_alert(db_conn, **drop_alert(db_conn, **overrides))
 
 
 # --- connection and security ----------------------------------------------

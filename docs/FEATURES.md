@@ -401,7 +401,7 @@ a fake Fetcher, never the network.
 **Steps**
 
 1. **F07a** Done ([#31](https://github.com/nagmak/siftly-price-tracker/pull/31)): pure rule functions in `tracker/rules.py` with table-driven tests (`tests/test_rules.py`).
-2. **F07b (High)** Migration: add-only columns on `alerts` for old price, % off, 90-day low and typical price. The owner pushes it (`supabase db push --remote`) before F07c runs anywhere.
+2. **F07b (High)** Done (PR to follow): add-only columns on `alerts`: `observation_id` (the reading that raised it, which must be of the same item), old price, % off, 90-day low and typical price; one alert of each type per reading. The owner pushes it (`supabase db push --remote`) before F07c runs anywhere.
 3. **F07c** Call the rules at the end of `siftly run` and write candidates to `alerts` with the run ID; a dry run prints them. History must be read without the observation just recorded, or every item reads as "no change"; a test guards this.
 4. **F07d** Few sizes left: flag a sale candidate when your size is one of at most 2 sizes in stock. Needs a count of in-stock sizes per observation (a migration and adapter change; the Shopify feed already lists every size's stock).
 
@@ -409,6 +409,7 @@ a fake Fetcher, never the network.
 
 - No tag-loss rules: the "tags gone means likely sold out" guess and the store-wide tag-loss check are dropped, because since F06c Alphalete stock comes from the feed's real `available` flag. An item the feed doesn't list still reads stock from tags and can record unknown; such an item never gives a restock candidate, which is safe but silent. (Owner, 2026-12-22.)
 - Alert numbers are stored as columns, not recomputed when the email is sent, so they can't drift from what the rule saw and evals can use them. (Owner, 2026-12-22.)
+- An alert points at the reading that raised it (`observation_id`) instead of copying a currency, so its prices carry a currency and every alert traces back to its reading. (Owner, 2026-12-23.)
 - "Few sizes left" is its own step (F07d), because it needs a schema and adapter change of its own. (Owner, 2026-12-22.)
 - `target_hit` fires when the price crosses the target (the previous observation was above it, or this is the item's first), not on every run below it, so an unchanged price is never a candidate.
 - `back_in_stock` compares with the last observation whose stock was known, so sold out, then unknown, then in stock is a restock.
